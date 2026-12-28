@@ -1306,9 +1306,17 @@ void sidebar_lists_stay_put_while_the_content_scrolls() {
          "both sidebar lists show without scrolling");
   // The settings lose rows, as they do for another kind of panel item.
   const int tall = editor::layout_main_window(main.app);
-  Access::cooldown_fields_group(main.app)->hide();
   Access::visual_group(main.app)->hide();
-  Access::binding_tab(main.app)->hide();
+  const auto show_rows = [&](const bool shown) {
+    for (Fl_Widget *group : std::initializer_list<Fl_Widget *>{
+             Access::cooldown_fields_group(main.app), Access::binding_tab(main.app)}) {
+      if (shown)
+        group->show();
+      else
+        group->hide();
+    }
+  };
+  show_rows(false);
   for (Fl_Widget *field : std::initializer_list<Fl_Widget *>{
            Access::fill(main.app), Access::layout(main.app), Access::style(main.app)})
     field->hide();
@@ -1320,9 +1328,16 @@ void sidebar_lists_stay_put_while_the_content_scrolls() {
     std::cout << "Not applicable: the shorter settings still need more than the window\n";
     return;
   }
+  // Measuring the shorter settings noted that they fit, as a resize by the user
+  // would. The editor only relayouts, so go back to content that does not fit.
+  show_rows(true);
+  if (editor::layout_main_window(main.app) <= main.content->h()) {
+    std::cout << "Not applicable: the settings fit without the visual rows\n";
+    return;
+  }
+  show_rows(false);
   main.app.relayout_main();
-  Access::cooldown_fields_group(main.app)->show();
-  Access::binding_tab(main.app)->show();
+  show_rows(true);
   main.app.relayout_main();
   expect(main.window.h() == height && places() == before,
          "content that fitted for a moment does not let a shortened window grow");

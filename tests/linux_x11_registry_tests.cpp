@@ -236,8 +236,11 @@ void test_registry_automation_only_and_health() {
 
   // A failed final checkpoint survives the matched session and keeps the
   // automation timer/service alive until the durable write succeeds.
-  (void)input_registry.sessions().front().feed(press,
-                                               input_now + std::chrono::milliseconds{12'001});
+  // A second press counts only after a release.
+  const InputEvent release{press.token, false};
+  const auto pressed_again = input_now + std::chrono::milliseconds{12'001};
+  (void)input_registry.sessions().front().feed(release, pressed_again);
+  (void)input_registry.sessions().front().feed(press, pressed_again);
   std::filesystem::rename(state_path, held_state(state_path), error);
   if (!expect(!error, "stored state can be removed for the final fault")) return;
   std::filesystem::create_directories(state_path, error);
