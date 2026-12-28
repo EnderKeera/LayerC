@@ -167,7 +167,7 @@ struct Fixture {
   layerc::test::TempDirectory temp{"layerc-input-display"};
   layerc::test::ScopedEnvironment config{"XDG_CONFIG_HOME", temp.path() / "config"};
   layerc::test::ScopedEnvironment data{"XDG_DATA_HOME", temp.path() / "data"};
-  platform::StoredProfile stored;
+  std::vector<platform::StoredProfile> stored;
   FakeDisplay display;
   daemon::SessionEngine engine;
   runtime::DaemonKernel kernel{engine.runtime_services()};
@@ -175,8 +175,8 @@ struct Fixture {
 
   explicit Fixture(core::GameProfile profile = display_profile(true),
                    daemon::CueService::OutputFactory sound = layerc::audio::make_audio_output)
-      : stored{temp.path() / "config" / "display.json", std::move(profile)},
-        engine(std::move(sound)) {
+      : engine(std::move(sound)) {
+    stored.push_back({temp.path() / "config" / "display.json", std::move(profile)});
     platform::WindowSnapshot window;
     window.window = 9;
     window.executable_name = "game";
@@ -199,7 +199,7 @@ struct Fixture {
                                      .capture = {},
                                      .inputs = {&display}};
     std::vector<std::string> diagnostics;
-    engine.refresh(std::span{&stored, 1}, configure, route, kernel, status, diagnostics);
+    engine.refresh(stored, configure, route, kernel, status, diagnostics);
     render();
   }
   void focus(const bool active) {
@@ -341,9 +341,18 @@ void only_the_foreground_session_plays_cues() {
       profile.game = {};
       profile.game.global = true;
     }
+    // Its cooldown never starts, but it keeps the sound service in demand, so
+    // a silent game is one that was skipped.
+    core::GameProfile other;
+    other.id = "other";
+    other.name = "Other";
+    other.game.global = true;
+    other.cooldowns = profile.cooldowns;
     const auto speaker = std::make_shared<Speaker>();
     Fixture fixture(std::move(profile),
                     [speaker] { return std::make_unique<FakeOutput>(speaker); });
+    fixture.stored.push_back({fixture.temp.path() / "config" / "other.json", std::move(other)});
+    fixture.refresh(true);
     fixture.tap_until_ready();
     fixture.send(key_a, true);
     expect(!fixture.last_match().empty(), "the press starts the cooldown");
