@@ -193,7 +193,10 @@ private:
                                                                     : "Active time ends";
       row_->add((std::to_string(i + 1) + ": " + label).c_str());
     }
-    if (cues_.size() < core::max_cooldown_cues) row_->add("Add cue");
+    if (cues_.size() < core::max_cooldown_cues) {
+      row_->add("Add cue|Add rising tone");
+      if (cues_.size() + 2 <= core::max_cooldown_cues) row_->add("Add warning and chime");
+    }
     row_->value(static_cast<int>(selected_));
     const auto cue = editable() ? cues_[selected_] : core::CueDefinition{};
     event_->value(static_cast<int>(cue.anchor));
@@ -202,7 +205,8 @@ private:
       put(*length_, cue.length->count());
     else
       length_->value("");
-    sound_->value(static_cast<int>(cue.shape.sound));
+    chosen_sound_ = static_cast<int>(cue.shape.sound);
+    sound_->value(chosen_sound_);
     asset_ = cue.asset;
     put(*pitch_, cue.shape.pitch_hz);
     put(*pitch_end_, cue.shape.pitch_end_hz);
@@ -269,9 +273,22 @@ private:
       return;
     }
     if (cues_.empty() && !selected) return;
-    if (static_cast<std::size_t>(selected) >= cues_.size()) {
+    const auto first_action = std::max<std::size_t>(1, cues_.size());
+    if (static_cast<std::size_t>(selected) >= first_action) {
+      const auto preset = static_cast<std::size_t>(selected) - first_action;
       selected_ = cues_.size();
-      cues_.emplace_back();
+      auto &cue = cues_.emplace_back();
+      if (preset == 1) {
+        cue.offset = -500ms;
+        cue.shape.pitch_hz = 400;
+        cue.shape.pitch_end_hz = 900;
+        cue.shape.release = 5ms;
+      } else if (preset == 2) {
+        cue.offset = -3000ms;
+        cue.length = 150ms;
+        cue.shape.pitch_hz = cue.shape.pitch_end_hz = 440;
+        cues_.emplace_back().shape.sound = core::CueSound::triangle;
+      }
     } else
       selected_ = static_cast<std::size_t>(selected);
     rebuild();
@@ -285,11 +302,13 @@ private:
   void choose_sound() {
     if (!editable()) return;
     if (sound_->value() == static_cast<int>(core::CueSound::file)) {
+      sound_->value(chosen_sound_);
       const auto path = choose_editor_file(
           {app_, EditorFileRequest::Mode::open, "Choose sound", "Open", "WAV audio", {"wav"}});
       if (path) {
         auto result = platform::import_cue_sound(*path);
         if (auto *clip = std::get_if<platform::EncodedCueSound>(&result)) {
+          sound_->value(static_cast<int>(core::CueSound::file));
           asset_ = clip->asset;
           if (std::ranges::find(sounds_, asset_, &platform::EncodedCueSound::asset) ==
               sounds_.end())
@@ -302,8 +321,8 @@ private:
         } else
           error(std::get<core::CueSoundError>(result).message, sound_);
       }
-      if (asset_.empty()) sound_->value(static_cast<int>(cues_[selected_].shape.sound));
     }
+    chosen_sound_ = sound_->value();
     enable_fields();
   }
   void preview() {
@@ -364,6 +383,7 @@ private:
   std::vector<core::CueDefinition> cues_;
   std::vector<platform::EncodedCueSound> sounds_;
   std::string asset_;
+  int chosen_sound_{};
   EditorChoice *row_{}, *event_{}, *sound_{};
   Fl_Input *offset_{}, *length_{}, *pitch_{}, *pitch_end_{}, *gain_{}, *gain_end_{}, *pulse_{},
       *attack_{}, *release_{};
