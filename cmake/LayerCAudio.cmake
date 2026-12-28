@@ -6,7 +6,7 @@ add_library(layerc_audio STATIC
     src/audio/cue_mailbox.cpp
     src/audio/cue_player.cpp
     src/audio/cue_pump.cpp)
-target_include_directories(layerc_audio PUBLIC src/audio/include)
+target_include_directories(layerc_audio PUBLIC src/audio/include PRIVATE src/audio)
 target_link_libraries(layerc_audio PUBLIC layerc_core)
 
 if(NOT LAYERC_SOUND_CUES)
