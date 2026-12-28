@@ -348,11 +348,15 @@ void only_the_foreground_session_plays_cues() {
     other.name = "Other";
     other.game.global = true;
     other.cooldowns = profile.cooldowns;
+    // A profile without a binding, panel or module gets no session.
+    other.bindings = profile.bindings;
+    other.bindings.front().chord.tokens = {key_b};
     const auto speaker = std::make_shared<Speaker>();
     Fixture fixture(std::move(profile),
                     [speaker] { return std::make_unique<FakeOutput>(speaker); });
     fixture.stored.push_back({fixture.temp.path() / "config" / "other.json", std::move(other)});
     fixture.refresh(true);
+    expect(fixture.engine.session_diagnostics().size() == 2, "both profiles have a session");
     fixture.tap_until_ready();
     fixture.send(key_a, true);
     expect(!fixture.last_match().empty(), "the press starts the cooldown");
