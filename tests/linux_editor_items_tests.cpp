@@ -656,7 +656,7 @@ void linux_editor_typed_item_controls() {
   }
 
   const auto automation_before = app.session.document().automation();
-  add(app, 5, [](Fl_Group &dialog) {
+  add(app, 6, [](Fl_Group &dialog) {
     required<Fl_Input>(dialog, "Preset seconds").value("1.25");
     auto &inherit = required<Fl_Check_Button>(dialog, "Use panel fill");
     expect(inherit.value(), "new items follow the panel by default");
@@ -1112,16 +1112,17 @@ void panel_item_context_menu_contracts() {
   {
     probe.inspect = [&](Fl_Menu_ &owner, Fl_Window &) {
       const auto rows = rows_of(owner);
-      expect(rows.size() == 5 && rows[0] == std::pair<std::string, bool>{"&Add...", true} &&
+      expect(rows.size() == 6 && rows[0] == std::pair<std::string, bool>{"&Add...", true} &&
                  rows[1] == std::pair<std::string, bool>{"&Edit...", true} &&
-                 rows[2] == std::pair<std::string, bool>{"Move u&p", true} &&
-                 rows[3] == std::pair<std::string, bool>{"Move &down", false} &&
-                 rows[4] == std::pair<std::string, bool>{"Remo&ve...", true},
-             "right-click on the third row offers the five item commands for that row");
-      expect(rows.size() == 5 && owner.menu()[0].shortcut() == 0 &&
-                 owner.menu()[1].shortcut() == FL_F + 2 && owner.menu()[4].shortcut() == FL_Delete,
+                 rows[2] == std::pair<std::string, bool>{"Au&tomate...", true} &&
+                 rows[3] == std::pair<std::string, bool>{"Move u&p", true} &&
+                 rows[4] == std::pair<std::string, bool>{"Move &down", false} &&
+                 rows[5] == std::pair<std::string, bool>{"Remo&ve...", true},
+             "right-click on the third row offers the six item commands for that row");
+      expect(rows.size() == 6 && owner.menu()[0].shortcut() == 0 &&
+                 owner.menu()[1].shortcut() == FL_F + 2 && owner.menu()[5].shortcut() == FL_Delete,
              "the item menu shows the keys the item list takes");
-      pick(owner, 2);
+      pick(owner, 3);
     };
     probe.track([&] { push_at(browser->x() + 10, third_bounds->y + 2); });
     expect(probe.ran && panel(app).items->at(1).id == third_id,
@@ -1134,7 +1135,7 @@ void panel_item_context_menu_contracts() {
   {
     probe.inspect = [&](Fl_Menu_ &owner, Fl_Window &) {
       const auto rows = rows_of(owner);
-      expect(rows.size() == 5 && rows[2].second && rows[3].second,
+      expect(rows.size() == 6 && rows[3].second && rows[4].second,
              "Shift+F10 targets the focused middle row");
     };
     probe.track([&] { keyboard(FL_F + 10, FL_SHIFT); });
@@ -1143,7 +1144,7 @@ void panel_item_context_menu_contracts() {
   }
   {
     probe.inspect = [&](Fl_Menu_ &owner, Fl_Window &) {
-      expect(rows_of(owner).size() == 5, "Menu key opens the focused row menu");
+      expect(rows_of(owner).size() == 6, "Menu key opens the focused row menu");
     };
     probe.track([&] { keyboard(FL_Menu, 0); });
     expect(probe.ran && Fl::focus() == browser, "Menu key restores focus after Escape");
@@ -1169,8 +1170,8 @@ void panel_item_context_menu_contracts() {
   {
     probe.inspect = [&](Fl_Menu_ &owner, Fl_Window &) {
       const auto rows = rows_of(owner);
-      expect(rows.size() == 5 && rows[0].second && !rows[1].second && !rows[2].second &&
-                 !rows[3].second && !rows[4].second,
+      expect(rows.size() == 6 && rows[0].second && !rows[1].second && !rows[2].second &&
+                 !rows[3].second && !rows[4].second && !rows[5].second,
              "blank list space offers Add only");
     };
     probe.track([&] { push_at(browser->x() + 10, browser->y() + browser->h() - 2); });
@@ -1181,7 +1182,7 @@ void panel_item_context_menu_contracts() {
     const auto before = *panel(app).items;
     probe.inspect = [&](Fl_Menu_ &owner, Fl_Window &) {
       select_row(1);
-      pick(owner, 2);
+      pick(owner, 3);
     };
     probe.track([&] { push_at(browser->x() + 10, third_bounds->y + 2); });
     expect(probe.ran && *panel(app).items == before,
@@ -1216,7 +1217,7 @@ void panel_item_context_menu_contracts() {
     probe.inspect = [&](Fl_Menu_ &owner, Fl_Window &) {
       expect(!app.session.edit([](auto &profile) { profile.name += " changed"; }),
              "edit the document without changing the targeted row");
-      pick(owner, 2);
+      pick(owner, 3);
     };
     probe.track([&] { push_at(browser->x() + 10, third_bounds->y + 2); });
     expect(probe.ran && app.session.edit_generation() != generation && browser->value() == 3 &&

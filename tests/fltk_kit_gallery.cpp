@@ -511,15 +511,16 @@ void production_samples(const Gallery &gallery, const editor::EditorAppearance &
         self.document.hide();
         return;
       }
-      const auto labels = {"&Add...", "&Edit...", "Move u&p", "Move &down", "Remo&ve..."};
+      const auto labels = {"&Add...", "&Edit...", "Au&tomate...", "Move u&p", "Move &down",
+                           "Remo&ve..."};
       // FLTK includes the null terminator in size().
       bool ordered = owner->size() == static_cast<int>(labels.size()) + 1;
       int index = 0;
       for (const char *label : labels) ordered = ordered && owner->find_index(label) == index++;
       if (expect(ordered && owner->menu()[0].active() && owner->menu()[1].active() &&
-                     !owner->menu()[2].active() && !owner->menu()[3].active() &&
-                     !owner->menu()[4].active(),
-                 "the single-item popup offers Add and Edit but not Move or Remove")) {
+                     owner->menu()[2].active() && !owner->menu()[3].active() &&
+                     !owner->menu()[4].active() && !owner->menu()[5].active(),
+                 "a single cooldown offers Add, Edit and Automate but not Move or Remove")) {
         self.gallery.page("PanelItemContextMenu", "production panel item commands", popup->w(),
                           popup->h(), [&](auto &surface) { surface.draw(popup); });
         self.captured = true;

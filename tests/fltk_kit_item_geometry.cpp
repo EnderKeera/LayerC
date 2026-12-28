@@ -348,7 +348,7 @@ void add_item_field_layout(const core::GameProfile &profile) {
                check_side_label(backdrop_choice, true),
            "readable aligned left buddy labels sit beside their fields, "
            "including Show and Backdrop and a disabled Item label");
-    for (int kind_index = 0; kind_index < 6; ++kind_index) {
+    for (int kind_index = 0; kind_index < 7; ++kind_index) {
       kind_choice->value(kind_index);
       kind_choice->do_callback();
       Fl::check();
@@ -357,12 +357,12 @@ void add_item_field_layout(const core::GameProfile &profile) {
           check_side_label(label_input, true) && check_side_label(maximum_input, kind_index == 3) &&
           check_side_label(display_choice, kind_index == 3) &&
           check_side_label(flash_input, kind_index == 4) &&
-          check_side_label(interval_input, kind_index == 5);
+          check_side_label(interval_input, kind_index == 6);
       std::vector<Fl_Widget *> shown_fields{kind_choice, source_choice, label_input, show_choice,
                                             backdrop_choice};
       if (kind_index == 3) shown_fields.insert(shown_fields.end(), {maximum_input, display_choice});
       if (kind_index == 4) shown_fields.push_back(flash_input);
-      if (kind_index == 5) shown_fields.push_back(interval_input);
+      if (kind_index == 6) shown_fields.push_back(interval_input);
       std::string outside;
       bool no_overlap = true;
       for (std::size_t i = 0; i < shown_fields.size(); ++i) {

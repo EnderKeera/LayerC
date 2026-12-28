@@ -44,7 +44,7 @@ void store_items(const Fixture &fixture, const bool with_counter_variable = true
   profile.bindings.push_back({.cooldown_id = "dash", .chord = {{key_q}}});
   profile.panels.front().items = std::vector<core::OverlayItem>{
       {.id = "row-ability", .content = core::CooldownItem{"ability"}},
-      {.id = "row-counter", .label = "Attempts", .content = core::CounterItem{"attempts"}},
+      {.id = "row-counter", .label = "Attempts", .content = core::CounterItem{"attempts", {}}},
       {.id = "row-timer", .label = "Buff", .content = core::AutomationTimerItem{"buff"}},
       {.id = "row-flag", .label = "Armed", .content = core::IndicatorItem{"armed"}}};
   expect(platform::write_profile_file(fixture.path, core::serialize_profile_json(profile)).ok(),

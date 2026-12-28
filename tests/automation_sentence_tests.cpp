@@ -36,10 +36,10 @@ core::GameProfile fixture_profile() {
   profile.panels.front().items = std::vector<core::OverlayItem>{
       {.id = "row-ability", .content = core::CooldownItem{"ability"}},
       {.id = "row-active", .content = core::CooldownActiveTimerItem{"dash"}},
-      {.id = "row-counter", .label = "Attempts", .content = core::CounterItem{"attempts"}},
+      {.id = "row-counter", .label = "Attempts", .content = core::CounterItem{"attempts", {}}},
       {.id = "row-timer", .label = "Buff", .content = core::AutomationTimerItem{"buff"}},
       {.id = "row-flag", .label = "Armed", .content = core::IndicatorItem{"armed"}},
-      {.id = "row-bad", .content = core::CounterItem{"not an id"}},
+      {.id = "row-bad", .content = core::CounterItem{"not an id", {}}},
       {.id = "row-later", .content = core::OpaqueOverlayItem{}}};
   return profile;
 }
@@ -117,6 +117,7 @@ void lists() {
   // A new timer keeps its id while the form is open, and never takes a used one.
   graph->automations.push_back(
       {.id = "one",
+       .name = "one",
        .rules = {build_simple_rule("r", {SessionStartedTrigger{}, StartTimerAction{"timer", 1s}},
                                    graph)}});
   auto taken = form;
@@ -171,9 +172,11 @@ void items() {
   auto homes = graph;
   homes->automations = {
       {.id = "other",
+       .name = "other",
        .rules = {build_simple_rule("r", {SessionStartedTrigger{}, ResetCooldownAction{"dash"}},
                                    graph)}},
       {.id = "counts",
+       .name = "counts",
        .rules = {build_simple_rule("r", {SessionStartedTrigger{}, AddToVariableAction{"ratio"}},
                                    graph)}}};
   expect(sentence_home(homes, {InputPressedTrigger{}, AddToVariableAction{"ratio"}}) == 1 &&
