@@ -38,8 +38,6 @@
         "CMAKE_BUILD_TYPE": "Release",
         "CMAKE_C_COMPILER_LAUNCHER": "sccache",
         "CMAKE_CXX_COMPILER_LAUNCHER": "sccache",
-        "CMAKE_UNITY_BUILD": "ON",
-        "CMAKE_UNITY_BUILD_BATCH_SIZE": "16",
         "CMAKE_INSTALL_PREFIX": "${sourceDir}/out/layerc",
         "LAYERC_BUILD_TESTS": "ON"
       }
