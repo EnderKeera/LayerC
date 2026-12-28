@@ -128,28 +128,29 @@ void LinuxAutomationEditor::Impl::build_sentence() {
     box->align(FL_ALIGN_INSIDE | FL_ALIGN_TOP_LEFT | FL_ALIGN_WRAP);
     return box;
   };
-  const auto labelled = [this](Fl_Choice *&blank, const char *name, const char *text,
+  const auto labelled = [this](Fl_Choice *&blank, const char *field_name, const char *text,
                                const char *description) {
-    blank = choice(0, 0, 245, name);
+    blank = choice(0, 0, 245, field_name);
     key_label(*blank, text);
     accessibility::describe_with_tooltip(*blank, description);
   };
   const auto fixed = [](Fl_Choice &blank, const std::span<const std::string_view> labels) {
     for (const auto label : labels) append_choice(blank, label);
   };
-  const auto number = [this](kit::TextField *&blank, const char *name, const char *text,
+  const auto number = [this](kit::TextField *&blank, const char *field_name, const char *text,
                              const char *description) {
-    blank = new kit::TextField(0, 0, 245, name);
+    blank = new kit::TextField(0, 0, 245, field_name);
     blank->when(FL_WHEN_CHANGED);
     bind(*blank);
     blank->add_error_line();
     key_label(*blank, text);
     accessibility::describe_with_tooltip(*blank, description);
   };
-  const auto seconds = [this](kit::NumberField *&blank, const char *name, const char *text,
+  const auto seconds = [this](kit::NumberField *&blank, const char *field_name, const char *text,
                               const std::int64_t minimum, const char *description) {
-    blank = new kit::NumberField(
-        0, 0, 245, name, {minimum, max_simple_duration.count(), 100, minimum, true}, description);
+    blank = new kit::NumberField(0, 0, 245, field_name,
+                                 {minimum, max_simple_duration.count(), 100, minimum, true},
+                                 description);
     blank->when(FL_WHEN_CHANGED);
     bind(*blank);
     blank->add_error_line();

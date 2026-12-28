@@ -85,8 +85,8 @@ void LinuxAutomationEditor::Impl::show_sentence(const bool on) {
 void LinuxAutomationEditor::Impl::load_sentence(const SimpleForm &loaded) {
   if (form != loaded) clear_try();
   form = loaded;
-  if (const auto *add = std::get_if<AddToVariableAction>(&form.action))
-    fill(*amount, core::automation_value_json(add->amount));
+  if (const auto *increment = std::get_if<AddToVariableAction>(&form.action))
+    fill(*amount, core::automation_value_json(increment->amount));
   if (const auto *set = std::get_if<SetVariableAction>(&form.action)) {
     if (const auto *time = std::get_if<core::DurationValue>(&set->value.storage))
       fill(*set_time, format_seconds(time->value));
@@ -148,14 +148,14 @@ void LinuxAutomationEditor::Impl::render_sentence() {
   if (fired != nullptr)
     fill_blank(*when_timer, timer_options(profile, graph, form), fired->timer_id, "Choose a timer");
 
-  const auto *add = std::get_if<AddToVariableAction>(&form.action);
+  const auto *increment = std::get_if<AddToVariableAction>(&form.action);
   const auto *set = std::get_if<SetVariableAction>(&form.action);
   const auto *trigger = std::get_if<TriggerCooldownAction>(&form.action);
-  const auto *reset = std::get_if<ResetCooldownAction>(&form.action);
+  const auto *reset_action = std::get_if<ResetCooldownAction>(&form.action);
   const auto *show = std::get_if<ShowPanelAction>(&form.action);
   const auto *start = std::get_if<StartTimerAction>(&form.action);
-  show_blank(*then_counter, add != nullptr);
-  show_blank(*amount, add != nullptr);
+  show_blank(*then_counter, increment != nullptr);
+  show_blank(*amount, increment != nullptr);
   show_blank(*then_variable, set != nullptr);
   const bool on_off = set != nullptr && std::holds_alternative<bool>(set->value.storage);
   const bool time =
@@ -163,7 +163,7 @@ void LinuxAutomationEditor::Impl::render_sentence() {
   show_blank(*set_state, on_off);
   show_blank(*set_time, time);
   show_blank(*set_number, set != nullptr && !on_off && !time);
-  show_blank(*then_cooldown, trigger != nullptr || reset != nullptr);
+  show_blank(*then_cooldown, trigger != nullptr || reset_action != nullptr);
   show_blank(*then_panel, show != nullptr);
   show_blank(*panel_state, show != nullptr);
   show_blank(*panel_time, show != nullptr);
@@ -171,17 +171,18 @@ void LinuxAutomationEditor::Impl::render_sentence() {
   show_blank(*then_timer, start != nullptr);
   show_blank(*timer_time, start != nullptr);
   show_blank(*timer_repeats, start != nullptr);
-  if (add != nullptr)
-    fill_blank(*then_counter, counter_options(profile, graph, form), add->variable_id,
+  if (increment != nullptr)
+    fill_blank(*then_counter, counter_options(profile, graph, form), increment->variable_id,
                "Choose a counter");
   if (set != nullptr) {
     fill_blank(*then_variable, variable_options(profile, graph), set->variable_id,
                "Choose a variable");
     if (on_off) set_state->value(std::get<bool>(set->value.storage) ? 0 : 1);
   }
-  if (trigger != nullptr || reset != nullptr)
+  if (trigger != nullptr || reset_action != nullptr)
     fill_blank(*then_cooldown, cooldown_options(profile),
-               trigger != nullptr ? trigger->cooldown_id : reset->cooldown_id, "Choose a cooldown");
+               trigger != nullptr ? trigger->cooldown_id : reset_action->cooldown_id,
+               "Choose a cooldown");
   if (show != nullptr) {
     fill_blank(*then_panel, panel_options(profile), show->panel_id, "Choose a panel");
     panel_state->value(show->visible ? 0 : 1);
@@ -195,13 +196,13 @@ void LinuxAutomationEditor::Impl::render_sentence() {
 
 SimpleForm LinuxAutomationEditor::Impl::typed_form(std::optional<std::string> &problem) const {
   auto typed = form;
-  const auto read_number = [&](const Fl_Input &field, core::AutomationValue &value) {
+  const auto read_number = [&](const Fl_Input &field, core::AutomationValue &destination) {
     const std::string_view text(field.value());
-    if (text == core::automation_value_json(value)) return;
+    if (text == core::automation_value_json(destination)) return;
     for (const auto type : {core::AutomationValueType::integer, core::AutomationValueType::number})
       if (const auto parsed = core::parse_automation_value_json(text, type);
           const auto *number = std::get_if<core::AutomationValue>(&parsed)) {
-        value = *number;
+        destination = *number;
         return;
       }
     problem = "Enter a number.";
@@ -216,8 +217,8 @@ SimpleForm LinuxAutomationEditor::Impl::typed_form(std::optional<std::string> &p
     return parsed;
   };
   constexpr core::Milliseconds none{};
-  if (auto *add = std::get_if<AddToVariableAction>(&typed.action)) {
-    read_number(*amount, add->amount);
+  if (auto *increment = std::get_if<AddToVariableAction>(&typed.action)) {
+    read_number(*amount, increment->amount);
   } else if (auto *set = std::get_if<SetVariableAction>(&typed.action)) {
     if (auto *time = std::get_if<core::DurationValue>(&set->value.storage))
       time->value = read_time(*set_time, time->value).value_or(none);
@@ -263,10 +264,10 @@ void LinuxAutomationEditor::Impl::show_typed_form() {
   say(*timer_time, *timer_time);
 }
 
-void LinuxAutomationEditor::Impl::start_sentence(const SimpleForm &started, std::string name,
-                                                 const int home) {
+void LinuxAutomationEditor::Impl::start_sentence(const SimpleForm &started,
+                                                 std::string sentence_name, const int home) {
   selection = {home, -1, -1};
-  pending_base = {app.session.document().automation(), selection, std::move(name)};
+  pending_base = {app.session.document().automation(), selection, std::move(sentence_name)};
   load_sentence(started);
   clear_try();
   refresh();
@@ -367,10 +368,10 @@ bool LinuxAutomationEditor::Impl::show_wiring() {
 
 void LinuxAutomationEditor::Impl::go_to_wiring() {
   if (!wiring_target) return;
-  const auto target = *wiring_target;
-  if (!target.binding) {
+  const auto destination = *wiring_target;
+  if (!destination.binding) {
     if (!settle_pending()) return;
-    selection = target.rule;
+    selection = destination.rule;
     refresh();
     nodes->take_focus();
     return;
@@ -384,9 +385,9 @@ void LinuxAutomationEditor::Impl::go_to_wiring() {
   }
   app.session.end_text_edit();
   const auto &bindings = app.session.document().profile().bindings;
-  if (*target.binding >= bindings.size()) return;
-  app.cooldown_id_ = bindings[*target.binding].cooldown_id;
-  app.binding_index_ = static_cast<int>(*target.binding);
+  if (*destination.binding >= bindings.size()) return;
+  app.cooldown_id_ = bindings[*destination.binding].cooldown_id;
+  app.binding_index_ = static_cast<int>(*destination.binding);
   app.cooldown_selection_explicit();
   app.refresh();
   if (auto *main = app.main_window()) main->show();

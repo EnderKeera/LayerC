@@ -194,9 +194,9 @@ void AutomationControls::place_sentence(RowFlow &flow) const {
     flow.pair(when, when_cooldown->visible() ? when_cooldown : when_timer);
   }
   Fl_Widget *const targets[]{then_counter, then_variable, then_cooldown, then_panel, then_timer};
-  const auto target =
+  const auto shown_target =
       std::ranges::find_if(targets, [](const auto *blank) { return blank->visible() != 0; });
-  flow.pair(then, target == std::end(targets) ? nullptr : *target);
+  flow.pair(then, shown_target == std::end(targets) ? nullptr : *shown_target);
   flow.row(amount);
   flow.row(set_number);
   flow.row(set_state);
