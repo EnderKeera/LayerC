@@ -1,5 +1,6 @@
 // LayerD's input display on Linux: which events may light a row, what clears it,
-// and that status output cannot tell. Synthetic scans and events, no display.
+// and that status output cannot tell. The same sessions also show which ones may
+// play sound cues. Synthetic scans and events, no display and no audio device.
 #include "daemon_host.hpp"
 #include "session_engine.hpp"
 #include "session_registry.hpp"
@@ -9,13 +10,20 @@
 #include "layerc/platform/profile_store_linux.hpp"
 #include "layerc/runtime/daemon_kernel.hpp"
 
+#include "cue_test_support.hpp"
 #include "test_support.hpp"
 
 #include <algorithm>
+#include <chrono>
+#include <condition_variable>
 #include <map>
+#include <memory>
+#include <mutex>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
+#include <thread>
 #include <utility>
 #include <vector>
 
@@ -80,6 +88,62 @@ public:
   std::vector<std::string> unavailable() const override { return {}; }
 };
 
+// Outlives the output, which the player's thread owns.
+struct Speaker {
+  std::mutex mutex;
+  std::condition_variable changed;
+  bool woken{};
+  bool open{};
+  bool heard{};
+
+  [[nodiscard]] bool sounded() {
+    const std::scoped_lock lock(mutex);
+    return heard;
+  }
+};
+
+class FakeOutput final : public layerc::audio::AudioOutput {
+public:
+  explicit FakeOutput(std::shared_ptr<Speaker> speaker) : speaker_(std::move(speaker)) {}
+
+  void wake() noexcept override {
+    const std::scoped_lock lock(speaker_->mutex);
+    speaker_->woken = true;
+    speaker_->changed.notify_all();
+  }
+  std::optional<layerc::audio::AudioFault> open() noexcept override {
+    const std::scoped_lock lock(speaker_->mutex);
+    speaker_->open = true;
+    return std::nullopt;
+  }
+  layerc::audio::AudioEvent wait(const core::Milliseconds timeout) noexcept override {
+    std::unique_lock lock(speaker_->mutex);
+    const auto limit = speaker_->open ? std::min(timeout, core::Milliseconds{2}) : timeout;
+    speaker_->changed.wait_for(lock, limit, [&] { return speaker_->woken; });
+    speaker_->woken = false;
+    return speaker_->open ? layerc::audio::AudioEvent::ready : layerc::audio::AudioEvent::none;
+  }
+  std::uint32_t sample_rate() const noexcept override { return 48'000; }
+  std::optional<layerc::audio::AudioSpace> space(const core::TimePoint now) noexcept override {
+    std::ranges::fill(block_, 0.0F);
+    return layerc::audio::AudioSpace{.frames = block_, .first = now};
+  }
+  bool submit() noexcept override {
+    const std::scoped_lock lock(speaker_->mutex);
+    speaker_->heard |= std::ranges::any_of(block_, [](const float frame) { return frame != 0.0F; });
+    return true;
+  }
+  std::string_view fault() const noexcept override { return "test_lost"; }
+  void close() noexcept override {
+    const std::scoped_lock lock(speaker_->mutex);
+    speaker_->open = false;
+  }
+
+private:
+  std::shared_ptr<Speaker> speaker_;
+  std::vector<float> block_ = std::vector<float>(96);
+};
+
 core::GameProfile display_profile(const bool shown) {
   core::GameProfile profile;
   profile.id = "display";
@@ -109,8 +173,10 @@ struct Fixture {
   runtime::DaemonKernel kernel{engine.runtime_services()};
   daemon::LinuxStatusSnapshot status;
 
-  explicit Fixture(core::GameProfile profile = display_profile(true))
-      : stored{temp.path() / "config" / "display.json", std::move(profile)} {
+  explicit Fixture(core::GameProfile profile = display_profile(true),
+                   daemon::CueService::OutputFactory sound = layerc::audio::make_audio_output)
+      : stored{temp.path() / "config" / "display.json", std::move(profile)},
+        engine(std::move(sound)) {
     platform::WindowSnapshot window;
     window.window = 9;
     window.executable_name = "game";
@@ -263,6 +329,46 @@ void status_and_demand_never_tell() {
   expect(with == run(true, false), "and they are the same whether the row is lit or not");
 }
 
+void only_the_foreground_session_plays_cues() {
+  constexpr core::Milliseconds duration{300};
+  // Starts a cooldown in front, interrupts it, and lets its ready time pass.
+  const auto sounds = [&](const bool global, const auto &interrupt) {
+    auto profile = display_profile(false);
+    profile.cooldowns.front().duration = duration;
+    profile.cooldowns.front().cues = {
+        layerc::test::cue_at(core::CueAnchor::ready, {}, core::Milliseconds{200})};
+    if (global) {
+      profile.game = {};
+      profile.game.global = true;
+    }
+    const auto speaker = std::make_shared<Speaker>();
+    Fixture fixture(std::move(profile),
+                    [speaker] { return std::make_unique<FakeOutput>(speaker); });
+    fixture.tap_until_ready();
+    fixture.send(key_a, true);
+    expect(!fixture.last_match().empty(), "the press starts the cooldown");
+    interrupt(fixture);
+    const auto end = core::MonotonicClock::now() + 3 * duration;
+    while (core::MonotonicClock::now() < end) {
+      fixture.render();
+      std::this_thread::sleep_for(core::Milliseconds{5});
+    }
+    return speaker->sounded();
+  };
+  const auto nothing = [](Fixture &) {};
+  const auto layerc_in_front = [](Fixture &fixture) {
+    fixture.display.scan.windows.front().pid = static_cast<std::uint32_t>(::getpid());
+    fixture.refresh(false);
+  };
+  expect(sounds(false, nothing), "a game in front plays its ready cue");
+  expect(!sounds(false, [](Fixture &fixture) { fixture.focus(false); }),
+         "a game in the background stays silent");
+  expect(!sounds(false, [](Fixture &fixture) { fixture.engine.interrupt_input(true); }),
+         "a locked session stays silent");
+  expect(sounds(true, nothing), "a global profile plays its ready cue");
+  expect(!sounds(true, layerc_in_front), "but not while a LayerC window is in front");
+}
+
 void a_layerc_window_in_front_is_noticed() {
   daemon::SessionRegistry registry;
   platform::WindowScan scan;
@@ -292,4 +398,5 @@ LAYERC_TEST_MAIN(LAYERC_TEST_CASE(only_a_seen_press_lights_a_row),
                  LAYERC_TEST_CASE(nothing_lights_while_locked),
                  LAYERC_TEST_CASE(global_sessions_have_no_input_display),
                  LAYERC_TEST_CASE(status_and_demand_never_tell),
+                 LAYERC_TEST_CASE(only_the_foreground_session_plays_cues),
                  LAYERC_TEST_CASE(a_layerc_window_in_front_is_noticed))
