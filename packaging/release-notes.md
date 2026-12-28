@@ -28,7 +28,7 @@ your existing profiles, so you do not need to export them. Back up
   Windows virtual-key codes instead of scan codes.
 - **Sound cues:** Choose Edit > Sound cues to add tones or WAV sounds before
   or at a cooldown event. Cues are off by default and silent in the background.
-  Linux playback needs PipeWire and is not included in the Flatpak.
+  Linux playback needs PipeWire 1.0 or later and is not included in the Flatpak.
 - **Key or button:** Add a panel item to show presses of a cooldown's bound
   keys or buttons. Global profiles never display presses. Anyone watching your
   screen or stream can see these presses, including while you type in game chat.
