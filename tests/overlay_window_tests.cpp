@@ -553,8 +553,9 @@ void collection_overrides_survive_recreation() {
   const std::vector<layerc::core::CooldownState> states;
   const auto shown = [&](const layerc::daemon::OverlayCollection &collection) {
     const auto *window = collection.find("main");
+    const auto now = layerc::core::MonotonicClock::now();
     return window != nullptr &&
-           window->present(states, layerc::core::MonotonicClock::now()).visible;
+           window->present(layerc::core::SessionKind::window, states, now).visible;
   };
 
   const RECT target{100, 100, 1100, 900};
@@ -643,7 +644,10 @@ void typed_rows_render_and_resize() {
   const auto pixel = [&](const int x, const int y) {
     return OverlayWindowTestAccess::pixel(*fixture.overlay, scale(x), scale(y));
   };
-  auto frame = fixture.overlay->present(states, origin, &automation, origin);
+  const auto present = [&](const TimePoint now) {
+    return fixture.overlay->present(SessionKind::window, states, now, &automation, origin);
+  };
+  auto frame = present(origin);
   fixture.overlay->render(frame);
   expect(frame.items.size() == 4, "all four typed item kinds reach GDI");
   const auto expected = panel_geometry(fixture.panel, frame.items.size());
@@ -669,20 +673,20 @@ void typed_rows_render_and_resize() {
                layerc::platform::native_color_ref(fixture.panel.bar.background_color),
            "an empty pip has a background center, not a solid accent");
   }
-  frame = fixture.overlay->present(states, origin + Milliseconds{250}, &automation, origin);
+  frame = present(origin + Milliseconds{250});
   fixture.overlay->render(frame);
   expect(pixel(flag_x, flag_y) ==
              layerc::platform::native_color_ref(fixture.panel.bar.background_color),
          "the core-computed OFF flash phase clears the accent");
   fixture.overlay->set_session_override({}, {}, {{.item_id = "counter", .visible = false}});
-  frame = fixture.overlay->present(states, origin, &automation, origin);
+  frame = present(origin);
   fixture.overlay->render(frame);
   GetWindowRect(fixture.overlay_window, &bounds);
   expect(frame.items.size() == 3 &&
              bounds.bottom - bounds.top == scale(panel_geometry(fixture.panel, 3).size.height),
          "hiding one item shrinks the native row cache and window");
   fixture.overlay->set_session_override({}, {}, {{.item_id = "flag", .color = 0xFA7B1EU}});
-  frame = fixture.overlay->present(states, origin, &automation, origin);
+  frame = present(origin);
   fixture.overlay->render(frame);
   expect(pixel(flag_x, flag_y) == layerc::platform::native_color_ref(0xFA7B1EU),
          "an item color override reaches the native fill");
