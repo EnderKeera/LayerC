@@ -59,6 +59,7 @@ set(LAYERC_EDITOR_FLTK_PORTABLE_GUI_SOURCES
     src/editor/fltk/literal_text.cpp
     src/editor/fltk/editor_file_chooser.cpp
     src/editor/fltk/cooldown_groups_window.cpp
+    src/editor/fltk/cue_window.cpp
     src/editor/fltk/export_selection_window.cpp
     src/editor/fltk/editor_commands.cpp
     src/editor/fltk/editor_pages.cpp

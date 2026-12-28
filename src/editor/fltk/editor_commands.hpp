@@ -34,6 +34,7 @@ enum class EditorCommand {
   duplicate_cooldown,
   rename_cooldown,
   delete_cooldown,
+  sound_cues,
   cooldown_groups,
   add_item,
   edit_item,

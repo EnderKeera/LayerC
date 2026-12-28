@@ -2,6 +2,7 @@
 #include "automation_sentence.hpp"
 #include "binding_capture.hpp"
 #include "cooldown_groups_window.hpp"
+#include "cue_window.hpp"
 #include "diagnostics_window.hpp"
 #include "shortcuts_window.hpp"
 #include "editor_accessibility.hpp"
@@ -435,6 +436,18 @@ const std::array<EditorCommandSpec, row_count> &EditorCommandRegistry::rows() {
            app.follow_cooldown();
          }
          app.changed(error);
+       }},
+      {EditorCommand::sound_cues, "&Edit/&Sound cues...", "&Sound cues...", 0, 0, 0, cooldowns,
+       cooldowns, +[](const EditorApp &app) { return app.cooldown_index().has_value(); },
+       +[](EditorApp &app) {
+         if (!app.apply_fields()) return;
+         const auto index = app.cooldown_index();
+         if (!index) return;
+         Fl_Widget_Tracker focus(Fl::focus());
+         const bool applied = edit_sound_cues(app, app.session, app.window, *index);
+         if (auto *widget = focus.widget(); widget && app.window.contains(widget))
+           (void)widget->take_focus();
+         if (applied) app.changed(std::nullopt);
        }},
       {EditorCommand::cooldown_groups, "&Edit/Edit gr&oups...", "Edit gr&oups...", 0, 0,
        FL_MENU_DIVIDER, cooldowns, 0,

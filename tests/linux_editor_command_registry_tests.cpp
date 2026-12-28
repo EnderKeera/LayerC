@@ -41,7 +41,7 @@ constexpr unsigned panel_items = layerc::editor::context_bit(EditorMenuContext::
 // The menu bar item paths in bar order: the four-menu map (File, Edit with
 // nested Bindings/Panels, Tools, Help). The Windows HID row joins
 // after Capture key... and is not part of this baseline.
-constexpr std::array<std::string_view, 40> menu_path_baseline{"&File/&New profile",
+constexpr std::array<std::string_view, 41> menu_path_baseline{"&File/&New profile",
                                                               "&File/&Duplicate profile",
                                                               "&File/&Rename profile",
                                                               "&File/Turn &on profile",
@@ -59,6 +59,7 @@ constexpr std::array<std::string_view, 40> menu_path_baseline{"&File/&New profil
                                                               "&Edit/Duplicate &cooldown",
                                                               "&Edit/Re&name cooldown",
                                                               "&Edit/Re&move cooldown...",
+                                                              "&Edit/&Sound cues...",
                                                               "&Edit/Edit gr&oups...",
                                                               "&Edit/Add &item...",
                                                               "&Edit/&Edit item...",
@@ -84,7 +85,7 @@ constexpr std::array<std::string_view, 40> menu_path_baseline{"&File/&New profil
 
 // contexts and target contexts per command, in table order (the HID row is
 // skipped by the check, matching the menu baseline).
-constexpr std::array<std::pair<unsigned, unsigned>, 47> context_baseline{{
+constexpr std::array<std::pair<unsigned, unsigned>, 48> context_baseline{{
     {profiles, 0},
     {profiles, profiles},
     {profiles, profiles},
@@ -101,6 +102,7 @@ constexpr std::array<std::pair<unsigned, unsigned>, 47> context_baseline{{
     {0, 0},
     {0, 0},
     {cooldowns, 0},
+    {cooldowns, cooldowns},
     {cooldowns, cooldowns},
     {cooldowns, cooldowns},
     {cooldowns, cooldowns},
@@ -400,6 +402,7 @@ void linux_editor_command_registry_contracts() {
                    0) &&
           labelled(EditorCommand::delete_cooldown, "&Edit/Re&move cooldown...",
                    "Re&move cooldown...", 0) &&
+          labelled(EditorCommand::sound_cues, "&Edit/&Sound cues...", "&Sound cues...", 0) &&
           labelled(EditorCommand::cooldown_groups, "&Edit/Edit gr&oups...", "Edit gr&oups...", 0) &&
           labelled(EditorCommand::split_bars, "&Edit/Split grouped &bars", "Split grouped &bars",
                    0) &&
