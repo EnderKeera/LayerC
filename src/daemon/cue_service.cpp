@@ -13,7 +13,7 @@ void CueSource::configure(const core::GameProfile &profile) {
 
 runtime::ServiceReconcileResult CueService::reconcile(const runtime::CapabilityDemand &) {
   if (!player_) {
-    player_ = std::make_unique<audio::CuePlayer>();
+    player_ = std::make_unique<audio::CuePlayer>(output_());
     reload_settings();
   }
   if (auto reason = fault(); !reason.empty())

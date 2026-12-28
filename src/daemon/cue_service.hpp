@@ -6,7 +6,9 @@
 #include "layerc/platform/profile_cue_sounds.hpp"
 #include "layerc/runtime/runtime_services.hpp"
 
+#include <functional>
 #include <memory>
+#include <utility>
 
 namespace layerc::daemon {
 
@@ -21,6 +23,12 @@ struct CueSource {
 
 class CueService final : public runtime::IRuntimeService {
 public:
+  using OutputFactory = std::function<std::unique_ptr<audio::AudioOutput>()>;
+
+  CueService() : CueService(audio::make_audio_output) {}
+  // Tests supply a device of their own.
+  explicit CueService(OutputFactory output) : output_(std::move(output)) {}
+
   runtime::ServiceReconcileResult reconcile(const runtime::CapabilityDemand &) override;
   void quiesce() noexcept override;
   [[nodiscard]] runtime::RuntimeResourceStats resources() const noexcept override;
@@ -41,6 +49,7 @@ private:
     platform::ProfileCueSounds sounds;
     bool seen{};
   };
+  OutputFactory output_;
   std::unique_ptr<audio::CuePlayer> player_;
   std::vector<Track> tracks_;
   std::uint32_t voice_space_{};

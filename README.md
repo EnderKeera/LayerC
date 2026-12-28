@@ -341,6 +341,7 @@ tests skip with code 77 when a display or required extension is unavailable.
 | `layerc_input_display_tests` | Bound chords, focus and release handling, row limits and presentation privacy |
 | `layerc_linux_input_display_tests` | Linux session focus, lock, device changes and reloads for bound input rows |
 | `layerc_cue_tests` | Sound cues without audio: cooldown event history, cue JSON and limits, one sound for each event, silence on load, reload and mute, and rendered sound without steps or clipping |
+| `layerc_cue_service_tests` | The daemon side of sound cues with a fake device: no thread or device without a cue, wake deadlines across sessions, mute and volume, profile reloads, missing sounds and a clean stop |
 | `layerc_cue_storage_tests` | Canonical WAV round trips, truncation, draft and stored sounds, missing files and digest mismatches |
 | `layerc_input_display_tests` | Bound chords, release and tap timing, global suppression, profile round trips and import notices |
 | `layerc_audio_tests` | Sound playback with a fake device: opening on demand and closing when idle, retries, a full queue, muting, sleep, and a timed shutdown followed by an owned join |

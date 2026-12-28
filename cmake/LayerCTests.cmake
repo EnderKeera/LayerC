@@ -436,6 +436,10 @@ if(NOT WIN32)
         set_tests_properties(layerc_linux_wayland_native_tests PROPERTIES
             LABELS wayland SKIP_RETURN_CODE 77 TIMEOUT 60)
     endif()
+    layerc_add_test(layerc_cue_service_tests
+        SOURCES tests/cue_service_tests.cpp
+        LINK layerc_daemon_linux TIMEOUT 60)
+    target_include_directories(layerc_cue_service_tests PRIVATE src/daemon)
     layerc_add_test(layerc_linux_session_engine_tests
         SOURCES tests/linux_session_engine_tests.cpp
         LINK layerc_daemon_linux TIMEOUT 30)
@@ -756,6 +760,10 @@ if(WIN32)
             tests/daemon_input_display_tests.cpp
         LINK layerc_daemon_windows WIN32 TIMEOUT 30)
     target_include_directories(layerc_daemon_runtime_tests PRIVATE src/daemon)
+
+    layerc_add_test(layerc_cue_service_tests
+        SOURCES tests/cue_service_tests.cpp
+        LINK layerc_daemon_windows WIN32 TIMEOUT 60)
 
     layerc_add_test(layerc_bundle_tests
         SOURCES tests/profile_pack_tests.cpp LINK layerc_bundle layerc_miniz
