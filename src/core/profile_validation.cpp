@@ -5,6 +5,7 @@
 #include "layerc/core/profile_modules.hpp"
 #include "profile_extension_validation.hpp"
 #include "profile_item_validation.hpp"
+#include "cue_codec.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -120,6 +121,7 @@ using Result = std::optional<ProfileError>;
     if (auto failure = recharge(path, cooldown.duration, cooldown.max_charges)) return failure;
     if (!within(cooldown.active_duration.count(), 0, max_cooldown_duration.count()))
       return error(path + ".activeDurationMs", integer_range);
+    if (auto failure = detail::validate_cues(cooldown.cues, path)) return failure;
   }
   return std::nullopt;
 }

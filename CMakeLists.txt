@@ -123,6 +123,9 @@ add_library(layerc_core STATIC
     src/core/automation_effects.cpp
     src/core/cooldown_engine.cpp
     src/core/cooldown_groups.cpp
+    src/core/cue.cpp
+    src/core/cue_synth.cpp
+    src/core/cue_tracker.cpp
     src/core/panel_presentation.cpp
     src/core/input_matcher.cpp
     src/core/hid.cpp

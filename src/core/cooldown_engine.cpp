@@ -147,7 +147,21 @@ void CooldownEngine::arm(const std::string_view cooldown_id, const TimePoint now
   const auto found = public_slots_.find(cooldown_id);
   if (found == public_slots_.end()) return;
   auto &activity = activity_[found->second];
+  expire_activity(activity, now);
   if (activity.duration > Milliseconds::zero()) activity.until = now + activity.duration;
+  ++activity.triggers.count;
+  activity.triggers.last_at = now;
+  ++revision_;
+}
+
+// Exact expiry is inactive.
+void CooldownEngine::expire_activity(Activity &activity, const TimePoint now) {
+  if (!activity.until || *activity.until > now) return;
+  ++activity.ends.count;
+  activity.ends.last_at = activity.until;
+  activity.ends.timed = true;
+  activity.until.reset();
+  ++revision_;
 }
 
 void CooldownEngine::clear_owner_activity(const std::size_t owner) {
@@ -177,13 +191,38 @@ bool CooldownEngine::claim_origin(Entry &entry, const std::uint64_t origin_token
   return true;
 }
 
+bool CooldownEngine::usable(const Entry &entry) noexcept {
+  return entry.definition.recovery == RecoveryMode::single ? !entry.next_charge_at.has_value()
+                                                           : entry.available_charges > 0;
+}
+
+void CooldownEngine::set_next_charge(Entry &entry, const std::optional<TimePoint> next,
+                                     const TimePoint began_at) {
+  if (entry.next_charge_at == next) return;
+  entry.next_charge_at = next;
+  entry.charging_since = next ? std::optional(began_at) : std::nullopt;
+  ++revision_;
+}
+
+void CooldownEngine::note_recovery(Entry &entry, const bool was_usable,
+                                   const std::optional<TimePoint> first,
+                                   const std::optional<TimePoint> last, const bool timed) {
+  ++revision_;
+  // Single recovery can take a charge back and still refuse every trigger.
+  if (!usable(entry)) return;
+  entry.recoveries = {.count = entry.recoveries.count + 1, .last_at = last, .timed = timed};
+  if (was_usable) return;
+  entry.readies = {.count = entry.readies.count + 1, .last_at = first, .timed = timed};
+  entry.unusable_since.reset();
+}
+
 bool CooldownEngine::trigger_entry(Entry &entry, const TimePoint now) {
   update_entry(entry, now);
 
   const auto recovery = entry.definition.recovery;
   if (recovery == RecoveryMode::single && entry.next_charge_at) {
     if (entry.definition.retrigger != RetriggerPolicy::restart) return false;
-    entry.next_charge_at = now + entry.definition.duration;
+    set_next_charge(entry, now + entry.definition.duration, now);
     return true;
   }
 
@@ -191,10 +230,12 @@ bool CooldownEngine::trigger_entry(Entry &entry, const TimePoint now) {
     --entry.available_charges;
     if (recovery == RecoveryMode::parallel) {
       entry.recovery_deadlines.push_back(now + entry.definition.duration);
-      entry.next_charge_at = earliest_deadline(entry.recovery_deadlines);
+      set_next_charge(entry, earliest_deadline(entry.recovery_deadlines), now);
     } else if (!entry.next_charge_at) {
-      entry.next_charge_at = now + entry.definition.duration;
+      set_next_charge(entry, now + entry.definition.duration, now);
     }
+    if (!usable(entry)) entry.unusable_since = now;
+    ++revision_;
     return true;
   }
 
@@ -203,9 +244,9 @@ bool CooldownEngine::trigger_entry(Entry &entry, const TimePoint now) {
     const auto earliest = earliest_deadline(entry.recovery_deadlines);
     const auto shift = now + entry.definition.duration - *earliest;
     for (auto &deadline : entry.recovery_deadlines) deadline += shift;
-    entry.next_charge_at = earliest_deadline(entry.recovery_deadlines);
+    set_next_charge(entry, earliest_deadline(entry.recovery_deadlines), now);
   } else {
-    entry.next_charge_at = now + entry.definition.duration;
+    set_next_charge(entry, now + entry.definition.duration, now);
   }
   return true;
 }
@@ -261,9 +302,16 @@ bool CooldownEngine::reset(const std::string_view cooldown_id) {
   const auto slot = owner_slots_.find(cooldown_id);
   if (slot == owner_slots_.end()) return false;
   auto &entry = entries_[slot->second];
+  const bool was_usable = usable(entry);
+  const bool was_full =
+      entry.available_charges >= entry.definition.max_charges && !entry.next_charge_at;
   entry.available_charges = entry.definition.max_charges;
   entry.next_charge_at.reset();
+  entry.charging_since.reset();
   entry.recovery_deadlines.clear();
+  ++entry.resets;
+  ++revision_;
+  if (!was_full) note_recovery(entry, was_usable, std::nullopt, std::nullopt, false);
   // A pool reset through any alias ends every member's active window.
   clear_owner_activity(slot->second);
   return true;
@@ -275,6 +323,7 @@ bool CooldownEngine::refund(const std::string_view cooldown_id, const TimePoint 
   update_entry(*entry, now);
   if (entry->available_charges >= entry->definition.max_charges) return false;
 
+  const bool was_usable = usable(*entry);
   ++entry->available_charges;
   if (entry->definition.recovery == RecoveryMode::parallel && !entry->recovery_deadlines.empty()) {
     // Cancel the latest pending recovery. Deadlines are appended in trigger
@@ -284,11 +333,12 @@ bool CooldownEngine::refund(const std::string_view cooldown_id, const TimePoint 
   }
   if (entry->available_charges >= entry->definition.max_charges) {
     entry->available_charges = entry->definition.max_charges;
-    entry->next_charge_at.reset();
+    set_next_charge(*entry, std::nullopt, now);
     entry->recovery_deadlines.clear();
   } else if (entry->definition.recovery == RecoveryMode::parallel) {
-    entry->next_charge_at = earliest_deadline(entry->recovery_deadlines);
+    set_next_charge(*entry, earliest_deadline(entry->recovery_deadlines), now);
   }
+  note_recovery(*entry, was_usable, now, now, false);
   return true;
 }
 
@@ -307,10 +357,12 @@ bool CooldownEngine::reduce(const std::string_view cooldown_id, const Millisecon
       if (earliest == entry->recovery_deadlines.end()) return false;
       *earliest -= amount;
     }
+    entry->next_charge_at = earliest_deadline(entry->recovery_deadlines);
   } else {
     *entry->next_charge_at -= amount;
   }
-  update_entry(*entry, now);
+  update_entry(*entry, now, Recovery::forced);
+  ++revision_;
   return true;
 }
 
@@ -339,9 +391,7 @@ bool CooldownEngine::reset_group(const std::string_view group_id) {
 
 void CooldownEngine::update(const TimePoint now) {
   for (auto &entry : entries_) update_entry(entry, now);
-  // Exact expiry is inactive.
-  for (auto &activity : activity_)
-    if (activity.until && *activity.until <= now) activity.until.reset();
+  for (auto &activity : activity_) expire_activity(activity, now);
 }
 
 std::vector<CooldownState> CooldownEngine::snapshot(const TimePoint now) {
@@ -365,6 +415,14 @@ void CooldownEngine::snapshot(const TimePoint now, std::vector<CooldownState> &o
     state.recharge_duration = entry.definition.duration;
     state.active_until = activity_[index].until;
     state.active_duration = activity_[index].duration;
+    state.usable = usable(entry);
+    state.charging_since = entry.charging_since;
+    state.unusable_since = entry.unusable_since;
+    state.recoveries = entry.recoveries;
+    state.readies = entry.readies;
+    state.resets = entry.resets;
+    state.triggers = activity_[index].triggers;
+    state.active_ends = activity_[index].ends;
   }
 }
 
@@ -376,36 +434,51 @@ std::optional<Milliseconds> CooldownEngine::remaining(const std::string_view coo
   return cooldown_remaining_ms(entry->next_charge_at, now);
 }
 
-void CooldownEngine::update_entry(Entry &entry, const TimePoint now) {
+void CooldownEngine::update_entry(Entry &entry, const TimePoint now, const Recovery cause) {
+  const bool timed = cause == Recovery::timed;
+  const bool was_usable = usable(entry);
   if (entry.definition.recovery == RecoveryMode::parallel) {
     const auto before = entry.recovery_deadlines.size();
-    std::erase_if(entry.recovery_deadlines,
-                  [&](const TimePoint deadline) { return deadline <= now; });
+    auto first = TimePoint::max();
+    auto last = TimePoint::min();
+    std::erase_if(entry.recovery_deadlines, [&](const TimePoint deadline) {
+      if (deadline > now) return false;
+      first = std::min(first, deadline);
+      last = std::max(last, deadline);
+      return true;
+    });
     const auto recovered = before - entry.recovery_deadlines.size();
     entry.available_charges =
         std::min(entry.definition.max_charges,
                  entry.available_charges + static_cast<std::uint32_t>(recovered));
-    entry.next_charge_at = earliest_deadline(entry.recovery_deadlines);
+    if (recovered == 0 || !timed) first = last = now;
+    set_next_charge(entry, earliest_deadline(entry.recovery_deadlines), last);
+    if (recovered != 0) note_recovery(entry, was_usable, first, last, timed);
     return;
   }
+
+  if (!entry.next_charge_at || *entry.next_charge_at > now) return;
+  const auto first = timed ? *entry.next_charge_at : now;
 
   if (entry.definition.recovery == RecoveryMode::single) {
-    if (entry.next_charge_at && *entry.next_charge_at <= now) {
-      entry.available_charges = entry.definition.max_charges;
-      entry.next_charge_at.reset();
-    }
+    entry.available_charges = entry.definition.max_charges;
+    set_next_charge(entry, std::nullopt, now);
+    note_recovery(entry, was_usable, first, first, timed);
     return;
   }
 
+  auto last = first;
   while (entry.next_charge_at && *entry.next_charge_at <= now) {
+    if (timed) last = *entry.next_charge_at;
     ++entry.available_charges;
     if (entry.available_charges >= entry.definition.max_charges) {
       entry.available_charges = entry.definition.max_charges;
-      entry.next_charge_at.reset();
+      set_next_charge(entry, std::nullopt, last);
     } else {
-      *entry.next_charge_at += entry.definition.duration;
+      set_next_charge(entry, *entry.next_charge_at + entry.definition.duration, last);
     }
   }
+  note_recovery(entry, was_usable, first, last, timed);
 }
 
 void CooldownEngine::reconfigure(const std::span<const CooldownDefinition> definitions,
@@ -435,9 +508,13 @@ void CooldownEngine::reconfigure(const std::span<const CooldownDefinition> defin
     if (previous == public_slots_.end()) continue;
     const auto &old = activity_[previous->second];
     if (old.duration == activity.duration &&
-        entries_[old.owner].definition == next.entries_[activity.owner].definition)
+        entries_[old.owner].definition == next.entries_[activity.owner].definition) {
       activity.until = old.until;
+      activity.triggers = old.triggers;
+      activity.ends = old.ends;
+    }
   }
+  next.revision_ = revision_ + 1;
   *this = std::move(next);
 }
 

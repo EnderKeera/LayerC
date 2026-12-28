@@ -57,6 +57,10 @@ public:
   [[nodiscard]] std::vector<CooldownState> snapshot(TimePoint now);
   void snapshot(TimePoint now, std::vector<CooldownState> &output);
   [[nodiscard]] std::optional<Milliseconds> remaining(std::string_view cooldown_id, TimePoint now);
+  // Rises with every change to a snapshot, so a reader can skip an unchanged
+  // engine. A recovery that is due counts once an update or snapshot has seen
+  // it. Never falls, not even through reconfigure.
+  [[nodiscard]] std::uint64_t revision() const noexcept { return revision_; }
   // The canonical effective runtime definition, shared by aliases. Labels and
   // dormant member settings do not participate in owner reconciliation.
   [[nodiscard]] const CooldownOwnerDefinition *owner_definition(std::string_view cooldown_id) const;
@@ -73,6 +77,12 @@ private:
     std::optional<TimePoint> next_charge_at;
     std::vector<TimePoint> recovery_deadlines;
     std::uint64_t last_trigger_origin{};
+    // Event history; see CooldownState.
+    std::optional<TimePoint> charging_since{};
+    std::optional<TimePoint> unusable_since{};
+    CooldownEvents recoveries{};
+    CooldownEvents readies{};
+    std::uint64_t resets{};
   };
 
   // Activity belongs to a public cooldown ID, never to its shared owner.
@@ -80,9 +90,21 @@ private:
     Milliseconds duration{};
     std::optional<TimePoint> until;
     std::size_t owner{};
+    CooldownEvents triggers{};
+    CooldownEvents ends{};
   };
 
-  void update_entry(Entry &entry, TimePoint now);
+  // Whether charges came back because time passed, or because a reduction
+  // moved their deadline: the latter happened now, not at that deadline.
+  enum class Recovery : std::uint8_t { timed, forced };
+
+  void update_entry(Entry &entry, TimePoint now, Recovery cause = Recovery::timed);
+  [[nodiscard]] static bool usable(const Entry &entry) noexcept;
+  void set_next_charge(Entry &entry, std::optional<TimePoint> next, TimePoint began_at);
+  // Call after charges came back; `first` and `last` bound when they did.
+  void note_recovery(Entry &entry, bool was_usable, std::optional<TimePoint> first,
+                     std::optional<TimePoint> last, bool timed);
+  void expire_activity(Activity &activity, TimePoint now);
   void arm(std::string_view cooldown_id, TimePoint now);
   void clear_owner_activity(std::size_t owner);
   [[nodiscard]] bool trigger_entry(Entry &entry, TimePoint now);
@@ -104,6 +126,7 @@ private:
       public_slots_;
   Milliseconds max_active_duration_{};
   CooldownGroupTopology groups_;
+  std::uint64_t revision_{};
 };
 
 } // namespace layerc::core

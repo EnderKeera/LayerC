@@ -6,6 +6,7 @@
 #include "profile_keys.hpp"
 #include "profile_extensions.hpp"
 #include "profile_item_codec.hpp"
+#include "cue_codec.hpp"
 
 #include <cstdint>
 #include <string_view>
@@ -78,6 +79,9 @@ Value cooldowns_section(const std::vector<CooldownDefinition> &cooldowns,
     if (cooldown.active_duration.count() != 0)
       fields.emplace(
           member(keys::cooldown::active_duration_ms, integer(cooldown.active_duration.count())));
+    // Written only when set, so a profile without cues keeps its exact bytes.
+    if (!cooldown.cues.empty())
+      fields.emplace(member(keys::cooldown::cues, detail::serialize_cues(cooldown.cues)));
     result.push_back(with_profile_extensions(std::move(fields), cooldown.extra_fields,
                                              ProfileObject::cooldown, schema));
   }

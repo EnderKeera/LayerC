@@ -1,0 +1,36 @@
+#include "cue_test_cases.hpp"
+#include "test_support.hpp"
+
+using namespace layerc::test;
+
+LAYERC_TEST_MAIN(LAYERC_TEST_CASE(cue_engine_counts_recoveries_that_a_trigger_hides),
+                 LAYERC_TEST_CASE(cue_engine_usable_follows_the_recovery_mode),
+                 LAYERC_TEST_CASE(cue_engine_tells_forced_recoveries_from_timed_ones),
+                 LAYERC_TEST_CASE(cue_engine_counts_active_windows_and_keeps_history),
+                 LAYERC_TEST_CASE(cue_engine_shares_recovery_history_in_a_pool),
+                 LAYERC_TEST_CASE(cue_json_round_trips_and_omits_defaults),
+                 LAYERC_TEST_CASE(cue_json_leaves_profiles_without_cues_unchanged),
+                 LAYERC_TEST_CASE(cue_json_preserves_unknown_sounds_and_anchors),
+                 LAYERC_TEST_CASE(cue_json_rejects_malformed_cues),
+                 LAYERC_TEST_CASE(cue_validation_bounds_every_field),
+                 LAYERC_TEST_CASE(cue_tracker_plays_one_sound_per_event),
+                 LAYERC_TEST_CASE(cue_tracker_catches_a_cooldown_used_again_at_once),
+                 LAYERC_TEST_CASE(cue_tracker_is_silent_on_load_attach_and_reload),
+                 LAYERC_TEST_CASE(cue_tracker_consumes_cues_while_silent),
+                 LAYERC_TEST_CASE(cue_tracker_handles_refund_reduce_and_reset),
+                 LAYERC_TEST_CASE(cue_tracker_handles_an_offset_longer_than_the_cooldown),
+                 LAYERC_TEST_CASE(cue_tracker_follows_a_restarted_deadline),
+                 LAYERC_TEST_CASE(cue_tracker_restarts_a_sustained_tone),
+                 LAYERC_TEST_CASE(cue_tracker_plays_each_charge_only_when_asked),
+                 LAYERC_TEST_CASE(cue_tracker_plays_shared_and_identical_cues_once),
+                 LAYERC_TEST_CASE(cue_tracker_drops_late_cues),
+                 LAYERC_TEST_CASE(cue_tracker_follows_triggers_and_active_windows),
+                 LAYERC_TEST_CASE(cue_tracker_skips_unchanged_state),
+                 LAYERC_TEST_CASE(cue_synth_edges_have_no_steps),
+                 LAYERC_TEST_CASE(cue_synth_places_starts_and_anchors_by_frame),
+                 LAYERC_TEST_CASE(cue_synth_ramps_and_pulses),
+                 LAYERC_TEST_CASE(cue_synth_retargets_and_stops_without_a_step),
+                 LAYERC_TEST_CASE(cue_synth_makes_room_from_fixed_voices_first),
+                 LAYERC_TEST_CASE(cue_synth_keeps_the_mix_in_range),
+                 LAYERC_TEST_CASE(cue_synth_plays_decoded_files),
+                 LAYERC_TEST_CASE(cue_synth_drops_late_starts))

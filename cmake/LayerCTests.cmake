@@ -244,6 +244,14 @@ layerc_add_test(layerc_core_tests
     tests/pixel_engine_tests.cpp
     LINK layerc_core TIMEOUT 30)
 
+layerc_add_test(layerc_cue_tests
+    SOURCES tests/cue_tests.cpp
+    tests/cue_engine_tests.cpp
+    tests/cue_profile_tests.cpp
+    tests/cue_tracker_tests.cpp
+    tests/cue_synth_tests.cpp
+    LINK layerc_core TIMEOUT 30)
+
 layerc_add_test(layerc_session_attach_tests
     SOURCES tests/session_attach_tests.cpp
     LINK layerc_runtime TIMEOUT 30)

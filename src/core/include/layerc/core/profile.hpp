@@ -8,6 +8,7 @@
 #include <string>
 #include <string_view>
 #include <variant>
+#include <vector>
 
 namespace layerc::core {
 namespace json {
@@ -29,6 +30,11 @@ using ProfileResult = std::variant<GameProfile, ProfileError>;
 // references. Parsing runs it on every document; editors run it on in-memory
 // edits instead of a serialize/parse round trip.
 [[nodiscard]] std::optional<ProfileError> validate_profile(const GameProfile &profile);
+
+// Sound cues that load and are kept but cannot play as stored: a sound or
+// anchor from a newer version, which stays silent, and a file cue without a
+// usable digest, which plays the default sine.
+[[nodiscard]] std::vector<ProfileError> unplayable_cues(const GameProfile &profile);
 
 // True when any input binding triggers the cooldown.
 [[nodiscard]] bool has_binding(const GameProfile &profile, std::string_view cooldown_id) noexcept;

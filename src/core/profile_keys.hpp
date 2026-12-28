@@ -74,7 +74,22 @@ consteval FilteredFieldNames<N> filtered_field_names(const std::array<FieldDescr
   X(retrigger, "retrigger", false, 1)                                                              \
   X(recovery, "recovery", false, 1)                                                                \
   X(stack_charges, "stackCharges", true, 1)                                                        \
-  X(active_duration_ms, "activeDurationMs", false, 5)
+  X(active_duration_ms, "activeDurationMs", false, 5)                                              \
+  X(cues, "cues", false, 1)
+#define LAYERC_PROFILE_CUE_FIELDS(X)                                                               \
+  X(anchor, "anchor", false, 1)                                                                    \
+  X(offset_ms, "offsetMs", false, 1)                                                               \
+  X(length_ms, "lengthMs", false, 1)                                                               \
+  X(sound, "sound", false, 1)                                                                      \
+  X(asset, "asset", false, 1)                                                                      \
+  X(pitch_hz, "pitchHz", false, 1)                                                                 \
+  X(pitch_end_hz, "pitchEndHz", false, 1)                                                          \
+  X(gain, "gain", false, 1)                                                                        \
+  X(gain_end, "gainEnd", false, 1)                                                                 \
+  X(attack_ms, "attackMs", false, 1)                                                               \
+  X(release_ms, "releaseMs", false, 1)                                                             \
+  X(pulse_hz, "pulseHz", false, 1)                                                                 \
+  X(each_charge, "eachCharge", false, 1)
 #define LAYERC_PROFILE_GROUP_FIELDS(X)                                                             \
   X(id, "id", false, 1)                                                                            \
   X(name, "name", false, 1)                                                                        \
@@ -163,6 +178,7 @@ LAYERC_PROFILE_DECLARE_OBJECT(root, LAYERC_PROFILE_ROOT_FIELDS)
 LAYERC_PROFILE_DECLARE_OBJECT(game, LAYERC_PROFILE_GAME_FIELDS)
 LAYERC_PROFILE_DECLARE_OBJECT(module, LAYERC_PROFILE_MODULE_FIELDS)
 LAYERC_PROFILE_DECLARE_OBJECT(cooldown, LAYERC_PROFILE_COOLDOWN_FIELDS)
+LAYERC_PROFILE_DECLARE_OBJECT(cue, LAYERC_PROFILE_CUE_FIELDS)
 LAYERC_PROFILE_DECLARE_OBJECT(group, LAYERC_PROFILE_GROUP_FIELDS)
 LAYERC_PROFILE_DECLARE_OBJECT(hid, LAYERC_PROFILE_HID_FIELDS)
 LAYERC_PROFILE_DECLARE_OBJECT(device, LAYERC_PROFILE_DEVICE_FIELDS)
@@ -185,6 +201,7 @@ LAYERC_PROFILE_DECLARE_OBJECT(item, LAYERC_PROFILE_ITEM_FIELDS)
 #undef LAYERC_PROFILE_DEVICE_FIELDS
 #undef LAYERC_PROFILE_HID_FIELDS
 #undef LAYERC_PROFILE_GROUP_FIELDS
+#undef LAYERC_PROFILE_CUE_FIELDS
 #undef LAYERC_PROFILE_COOLDOWN_FIELDS
 #undef LAYERC_PROFILE_MODULE_FIELDS
 #undef LAYERC_PROFILE_GAME_FIELDS

@@ -8,6 +8,7 @@
 #include "profile_reader.hpp"
 #include "profile_keys.hpp"
 #include "profile_extensions.hpp"
+#include "cue_codec.hpp"
 
 #include <algorithm>
 #include <limits>
@@ -303,6 +304,7 @@ bool ProfileReader::read_cooldowns(GameProfile &profile, const std::uint32_t sou
       return fields_.fail(path + ".retrigger", "expected 'ignore' or 'restart'");
     }
     definition.retrigger = *parsed_retrigger;
+    if (!read_cues(value, path, fields_, definition.cues)) return false;
     definition.extra_fields = unknown_profile_fields(value, ProfileObject::cooldown, source_schema);
     profile.cooldowns.push_back(std::move(definition));
   }

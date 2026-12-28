@@ -12,6 +12,7 @@
 #include <string_view>
 #include <vector>
 
+#include "layerc/core/cue.hpp"
 #include "layerc/core/enum_wire.hpp"
 #include "layerc/core/json.hpp"
 #include "layerc/core/overlay_item.hpp"
@@ -141,8 +142,21 @@ struct CooldownDefinition {
   // Keep them with the entity through edits, history and durable writes.
   json::Value::Object extra_fields{};
   Milliseconds active_duration{};
+  // Sounds played around this cooldown's events, at most max_cooldown_cues.
+  std::vector<CueDefinition> cues{};
 
   bool operator==(const CooldownDefinition &) const = default;
+};
+
+// How often one kind of event happened since the engine was built. A reader
+// compares counts, so an event is never lost or guessed from a deadline that
+// has already been replaced by the next one.
+struct CooldownEvents {
+  std::uint64_t count{};
+  // When the last one happened; absent for a reset, which carries no time.
+  std::optional<TimePoint> last_at{};
+  // The last one came from a deadline passing, so it could be predicted.
+  bool timed{};
 };
 
 struct CooldownState {
@@ -158,6 +172,25 @@ struct CooldownState {
   // shared through a pool and never persisted. Absent once expired.
   std::optional<TimePoint> active_until{};
   Milliseconds active_duration{};
+
+  // The rest is runtime-only history for sound cues, never persisted.
+  // A trigger would be accepted now: nothing pending in single recovery,
+  // otherwise at least one charge.
+  bool usable{true};
+  // When the charge due at next_charge_at began to recharge or, in parallel
+  // recovery, became the next one due. A restart begins it again, a reduction
+  // does not. And when the last usable charge went, absent while usable.
+  std::optional<TimePoint> charging_since{};
+  std::optional<TimePoint> unusable_since{};
+  // Shared by a pool's members. Charges coming back in one step count once;
+  // readies counts only the steps that made an unusable cooldown usable.
+  CooldownEvents recoveries{};
+  CooldownEvents readies{};
+  std::uint64_t resets{};
+  // The public ID's own accepted triggers, and active windows that ran out.
+  // A window that a reset cleared or a trigger extended did not run out.
+  CooldownEvents triggers{};
+  CooldownEvents active_ends{};
 };
 
 enum class CooldownGroupMode : std::uint8_t {

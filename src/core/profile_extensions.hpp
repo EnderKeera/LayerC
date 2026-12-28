@@ -19,6 +19,7 @@ enum class ProfileObject {
   game,
   module,
   cooldown,
+  cue,
   group,
   hid,
   device,
@@ -54,6 +55,8 @@ known_profile_fields(const ProfileObject kind,
   case ProfileObject::cooldown:
     return schema_field_names(profile_keys::cooldown::names, profile_keys::cooldown::schema4_names,
                               schema);
+  case ProfileObject::cue:
+    return schema_field_names(profile_keys::cue::names, profile_keys::cue::schema4_names, schema);
   case ProfileObject::group:
     return schema_field_names(profile_keys::group::names, profile_keys::group::schema4_names,
                               schema);

@@ -337,6 +337,7 @@ tests skip with code 77 when a display or required extension is unavailable.
 | Target | Coverage |
 | --- | --- |
 | `layerc_core_tests` | Profiles, UTF-8, cooldowns, automation, live edit, visual-profile logic, and update manifests |
+| `layerc_cue_tests` | Sound cues without audio: cooldown event history, cue JSON and limits, one sound for each event, silence on load, reload and mute, and rendered sound without steps or clipping |
 | `layerc_launcher_tests` | Launcher update engine: signed manifest checks, delta downloads, atomic build switch, repair, keeping the build its launcher runs from, and rollback (v2.6b) |
 | `layerc_runtime_tests` | Capability demand, lazy lifecycle, reconciliation, rollback, and stress |
 | `layerc_session_attach_tests` | Session-only attach rules shared by both daemons: refusals, one window for each profile, what ends an attachment, wire formats, and the optional status rows |
