@@ -162,7 +162,8 @@ void input_display_clears_when_input_was_interrupted() {
   DisplayFixture locked;
   locked.owners.sessions.shown_input_suspended = true;
   locked.send(key_a, true);
-  expect(!locked.lit(), "nothing lights while the session is locked");
+  expect(!locked.lit() && locked.session->last_input_match.empty(),
+         "a locked session neither lights a row nor records the key in diagnostics");
 }
 
 void desktop_switch_forgets_a_missed_release() {

@@ -215,7 +215,7 @@ std::vector<std::string> InputSession::feed(const layerc::core::InputEvent &inpu
   // Only a press that an active session sees here can light a row. Every event
   // batch is painted afterwards, so the change needs no flag of its own.
   if (active && !shown_input_suspended) (void)held.feed(input, now);
-  if (result.matched)
+  if (result.matched && !shown_input_suspended)
     last_input_match = std::string(layerc::core::input_device_label(input.token.device)) + ":" +
                        std::to_string(input.token.code) + (input.pressed ? ":press" : ":release");
   return std::move(result.triggered);

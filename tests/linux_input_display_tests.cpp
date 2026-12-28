@@ -213,7 +213,8 @@ void nothing_lights_while_locked() {
   fixture.engine.interrupt_input(true);
   fixture.send(key_a, false);
   fixture.send(key_a, true);
-  expect(!fixture.display.lit, "keys typed at a lock screen light nothing");
+  expect(!fixture.display.lit && fixture.last_match().empty(),
+         "keys typed at a lock screen light nothing and stay out of diagnostics");
   fixture.refresh(true);
   fixture.send(key_a, false);
   fixture.send(key_a, true);

@@ -343,7 +343,7 @@ void InputRuntime::process_input(Session &session, const layerc::core::InputEven
       std::ranges::find(sessions_.active_inputs, &session) != sessions_.active_inputs.end() &&
       session.held.feed(event, now))
     overlays_.mark_shown_input_dirty();
-  if (result.matched)
+  if (result.matched && !sessions_.shown_input_suspended)
     session.last_input_match = std::string(layerc::core::input_device_label(event.token.device)) +
                                ":" + std::to_string(event.token.code) +
                                (event.pressed ? ":press" : ":release");
