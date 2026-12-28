@@ -236,6 +236,44 @@ This is file-content restoration, not original orphan registration/ACL
 rollback. Original signed-install trust and visual-resource failures remain
 unchanged.
 
+## Visual capture adapter attribution — 2026-12-28
+
+On `c876d50703127b06c0fb86952a1580a9898d1996` (MSVC Release), four
+verified daemon captures on the same hybrid laptop passed the unchanged
+35.0 MiB private, 50.0 MiB working-set and 3.0% average CPU gates.
+Balanced peaks were 25.949 and 26.258 MiB private; low peaks were 25.723
+and 25.578 MiB. Across all four, peak working set was at most 47.828 MiB
+and average CPU at most 0.131%. The capture probe selected AMD Radeon
+Graphics; two-second module samples from **layerd itself** found AMD
+display drivers and no NVIDIA display driver. This is evidence for the
+integrated GPU, not a directly recorded device LUID or an NVIDIA daemon pass.
+
+A separate balanced probe used a repainting fixture and 200 frames. Median
+process private MiB across three runs per adapter (not daemon peaks):
+
+| Stage | Default (AMD) | Explicit AMD | RTX 4050 Laptop |
+| --- | ---: | ---: | ---: |
+| Factory | 2.04 | 2.03 | 2.04 |
+| D3D device | 23.84 | 23.27 | 50.72 |
+| Device released | 9.93 | 9.24 | 7.85 |
+| Capture started | 25.02 | 24.33 | 51.48 |
+| First frame | 26.21 | 25.52 | 52.42 |
+| 200 frames | 25.94 | 25.75 | 54.81 |
+| Settled | 11.21 | 11.21 | 8.64 |
+
+One NVIDIA run encountered a busy host; a repeat measured 50.98 MiB at
+device creation and 54.96 MiB after 200 frames. Supplementary runs that
+skipped the standalone device stage grew by 21.41 MiB (AMD) and 49.40 MiB
+(NVIDIA) from factory to capture start. Some repeats may overlap a build;
+these are allocation observations, not timing results.
+
+On this machine, NVIDIA device creation alone exceeded the limit before
+capture or readback. The adapter-dependent growth (+48.68 versus +21.24
+MiB) points to D3D device and driver overhead, not a corresponding LayerC
+frame allocation. This is consistent with the historical failures but
+cannot establish which adapter those processes used. No threshold change,
+retroactive pass or general hardware qualification follows from this probe.
+
 ## Outstanding manual and certification evidence
 
 Instrumented callback/deadline timing and dispatcher fault isolation were
