@@ -7,8 +7,10 @@
 #include "layerc/core/profile.hpp"
 #include "layerc/core/profile_modules.hpp"
 #include "layerc/core/utf8.hpp"
+#include "layerc/platform/durable_file.hpp"
 #include "layerc/platform/profile_bundle_load.hpp"
 #include "layerc/platform/profile_deletion.hpp"
+#include "layerc/platform/profile_store.hpp"
 #include "layerc/platform/profile_transaction.hpp"
 #include "layerc/platform/text.hpp"
 
@@ -32,6 +34,14 @@ bool references_template(const core::VisualProfile &visual, const std::string_vi
              return reference.asset_sha256 == sha256;
            });
   });
+}
+
+// The first cooldown with a cue that plays this sound.
+std::string cue_sound_owner(const core::GameProfile &profile, const std::string_view asset) {
+  for (const auto &cooldown : profile.cooldowns)
+    for (const auto &cue : cooldown.cues)
+      if (core::cue_asset(cue) == asset) return cooldown.name;
+  return {};
 }
 
 bool export_destination_allowed(const std::filesystem::path &destination,
@@ -161,11 +171,25 @@ std::optional<std::string> EditorSession::duplicate_current() {
       return "Not duplicated: " + error->message;
     assets = std::get<std::vector<platform::EncodedTemplateAsset>>(std::move(snapshot));
   }
-  const auto clips = platform::load_profile_cue_sounds(document_.path(), copy, owned_sounds_);
-  if (!clips.faults.empty()) return "Not duplicated: " + clips.faults.front().message + ".";
   std::vector<platform::EncodedCueSound> sounds;
-  for (const auto &sound : clips.sounds)
-    sounds.push_back({sound.asset, core::encode_cue_wav(*sound.clip)});
+  for (const auto &asset : core::cue_sound_assets(copy)) {
+    // One at a time: a profile over a sound limit still copies every sound.
+    core::GameProfile single;
+    auto &cue = single.cooldowns.emplace_back().cues.emplace_back();
+    cue.shape.sound = core::CueSound::file;
+    cue.asset = asset;
+    if (const auto clip =
+            platform::load_profile_cue_sounds(document_.path(), single, owned_sounds_).find(asset))
+      sounds.push_back({asset, core::encode_cue_wav(*clip)});
+    // A missing or damaged sound has nothing to copy; the copy keeps the same
+    // reference. One that may still be intact is never left behind.
+    else if (!document_.path().empty() &&
+             platform::read_durable_file(platform::profile_cue_sound_path(document_.path(), asset),
+                                         core::max_cue_sound_bytes)
+                     .status == platform::FileReadStatus::io_error)
+      return "Not duplicated: a sound of " + cue_sound_owner(copy, asset) +
+             " could not be read. Close programs that may be using the file, then try again.";
+  }
   if (auto companion = companion_.optional_profile()) {
     companion->profile_id = copy.id;
     companion_ = platform::CompanionSidecarLoad::valid(std::move(*companion), {});
@@ -282,11 +306,26 @@ EditorSession::edit_cues(const std::size_t index, std::vector<core::CueDefinitio
       owned_sounds_.push_back(sound);
   }
   if (owned_sounds_.size() != previous_size) {
-    const auto loaded =
+    // Refuse what this edit breaks. A sound that was unusable before keeps its
+    // reference and must not hold up another one.
+    const auto before = platform::load_profile_cue_sounds(
+        document_.path(), document_.profile(), std::span(owned_sounds_).first(previous_size));
+    const auto after =
         platform::load_profile_cue_sounds(document_.path(), candidate, owned_sounds_);
-    if (!loaded.faults.empty()) {
+    const auto added = std::span(owned_sounds_).subspan(previous_size);
+    const auto fault = std::ranges::find_if(after.faults, [&](const auto &item) {
+      return std::ranges::find(added, item.asset, &platform::EncodedCueSound::asset) !=
+                 added.end() ||
+             std::ranges::find(before.faults, item.asset, &platform::CueSoundFault::asset) ==
+                 before.faults.end();
+    });
+    if (fault != after.faults.end()) {
+      const auto &name = candidate.cooldowns[index].name;
+      const auto affected = cue_sound_owner(candidate, fault->asset);
       owned_sounds_.resize(previous_size);
-      return "Could not add the sound: " + loaded.faults.front().message + ".";
+      return "Could not add the sound to " + name + " because " + fault->message + ". " +
+             (affected == name ? std::string{} : affected + " would lose its sound. ") +
+             "Remove another sound from this profile or use a shorter one, then try again.";
     }
   }
   const auto error = edit([&](auto &profile) { profile.cooldowns[index].cues = std::move(cues); });

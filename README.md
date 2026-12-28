@@ -610,9 +610,9 @@ requires opt-in passive evdev access.
 
 Select a cooldown and choose **Edit > Sound cues**. A new cooldown is silent.
 Choose **Add cue** for a ready tone, **Add rising tone** for a half-second
-ramp, or **Add warning and chime** for two separate sounds. Edit each row,
-then choose **OK** to update the draft. **Cancel** discards the whole dialog.
-Save the profile to keep the changes.
+ramp, or **Add warning and chime** for two separate sounds. Edit each cue,
+then choose **Save cues** to update the draft. **Cancel** discards the whole
+dialog. Save the profile to keep the changes.
 
 - Choose **Ready**, **Triggered**, or **Active time ends**. Offset `0` plays
   at the event. Use `-1250` for 1.25 seconds before ready or `250` for a
@@ -628,8 +628,9 @@ Save the profile to keep the changes.
   volume and mute across profiles on this computer. During play, cues follow
   the foreground game. Loading a profile or unmuting does not replay past
   events. Automation that triggers or resets a cooldown uses its cue timeline.
-- Each cooldown accepts up to eight cues. For a custom sound, choose a WAV
-  file (16- or 24-bit PCM or 32-bit float, 44.1 or 48 kHz, up to five seconds).
+- Each cooldown accepts up to eight cues. For a custom sound, choose
+  **Browse for WAV file...** and pick a WAV file (16- or 24-bit PCM or 32-bit
+  float, 44.1 or 48 kHz, up to five seconds).
   LayerE stores a mono copy when you save. A profile can use 16 distinct
   sounds totaling at most 4 MiB. Use a profile pack to move sounds to another
   computer; JSON alone holds only their identifiers.

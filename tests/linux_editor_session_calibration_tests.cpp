@@ -133,7 +133,105 @@ void visual_candidates_history_and_recovery() {
          "unknown visual runtime values are refused");
 }
 
+namespace {
+platform::EncodedCueSound test_sound(const std::int16_t level) {
+  auto bytes = core::encode_cue_wav({48'000, std::vector<std::int16_t>(480, level)});
+  auto asset = core::sha256(bytes);
+  return {std::move(asset), std::move(bytes)};
+}
+
+core::CueDefinition file_cue(std::string asset) {
+  core::CueDefinition cue;
+  cue.shape.sound = core::CueSound::file;
+  cue.asset = std::move(asset);
+  return cue;
+}
+
+// Adds a cooldown like the first one, with these cues.
+void add_cooldown(editor::EditorSession &session, const std::string &id, const std::string &name,
+                  std::vector<core::CueDefinition> cues) {
+  expect(!session.edit([&](core::GameProfile &profile) {
+    auto copy = profile.cooldowns.front();
+    copy.id = id;
+    copy.name = name;
+    copy.cues = std::move(cues);
+    profile.cooldowns.push_back(std::move(copy));
+  }),
+         "add " + name);
+}
+
+void missing_sounds_block_nothing() {
+  Fixture fixture;
+  fixture.store(true);
+  editor::EditorSession session(fixture.directory);
+  if (!expect(!session.open(0), "open a profile for sounds")) return;
+  const auto missing = file_cue(std::string(64, 'a'));
+  add_cooldown(session, "blink", "Blink", {missing});
+  const auto sound = test_sound(100), other = test_sound(200);
+  expect(!session.edit_cues(0, {file_cue(sound.asset)}, std::span(&sound, 1)) &&
+             session.owned_cue_sounds().size() == 1,
+         "a missing sound elsewhere does not block a new one");
+  expect(session.document().profile().cooldowns.back().cues == std::vector{missing},
+         "and keeps its reference");
+  expect(!session.edit_cues(1, {file_cue(other.asset)}, std::span(&other, 1)) && session.undo(),
+         "the missing sound itself can be replaced");
+  if (!expect(!session.duplicate_current(), "a missing sound does not block Duplicate or Save as"))
+    return;
+  const auto &copy = session.document().profile().cooldowns;
+  expect(copy.front().cues.front().asset == sound.asset && copy.back().cues == std::vector{missing},
+         "the copy keeps both references");
+  expect(session.owned_cue_sounds().size() == 1 && session.owned_cue_sounds().front() == sound,
+         "and the bytes of the sound that exists");
+  expect(session.save([] { return true; }).saved(), "the copy saves");
+}
+
+void sound_limits_name_the_cooldowns() {
+  Fixture fixture;
+  fixture.store(true);
+  editor::EditorSession session(fixture.directory);
+  if (!expect(!session.open(0), "open a profile for many sounds")) return;
+  const auto first = session.document().profile().cooldowns.front().name;
+  std::vector<platform::EncodedCueSound> sounds;
+  std::vector<core::CueDefinition> cues;
+  for (std::int16_t level = 1; level <= 17; ++level) {
+    sounds.push_back(test_sound(level));
+    cues.push_back(file_cue(sounds.back().asset));
+  }
+  add_cooldown(session, "blink", "Blink", {});
+  add_cooldown(session, "ward", "Ward", {});
+  expect(!session.edit_cues(1, {cues.begin(), cues.begin() + 8}, sounds) &&
+             !session.edit_cues(2, {cues.begin() + 8, cues.begin() + 16}, sounds) &&
+             session.owned_cue_sounds().size() == 16,
+         "a profile holds sixteen sounds");
+  const auto before = session.document().profile();
+  const auto refused = session.edit_cues(0, {cues.back()}, std::span(sounds).last(1));
+  expect(refused == "Could not add the sound to " + first +
+                        " because the profile uses more than 16 different sounds. Ward would lose "
+                        "its sound. Remove another sound from this profile or use a shorter one, "
+                        "then try again.",
+         "the refusal names both cooldowns: " + refused.value_or("accepted"));
+  expect(session.document().profile() == before && session.owned_cue_sounds().size() == 16,
+         "a refused sound changes nothing");
+
+  // A stored profile over the limit still copies every sound.
+  for (const auto &sound : sounds) {
+    const auto path = platform::profile_cue_sound_path(fixture.path, sound.asset);
+    std::error_code error;
+    std::filesystem::create_directories(path.parent_path(), error);
+    expect(layerc::test::write_file(
+               path, {reinterpret_cast<const char *>(sound.bytes.data()), sound.bytes.size()}),
+           "store a sound");
+  }
+  expect(!session.edit(
+             [&](core::GameProfile &profile) { profile.cooldowns.front().cues = {cues.back()}; }) &&
+             !session.duplicate_current() && session.owned_cue_sounds().size() == 17,
+         "Duplicate drops no sound over the limit");
+}
+} // namespace
+
 void cue_sounds_follow_history_and_save() {
+  missing_sounds_block_nothing();
+  sound_limits_name_the_cooldowns();
   Fixture fixture;
   fixture.store(true);
   editor::EditorSession session(fixture.directory);

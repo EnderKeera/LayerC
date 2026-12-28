@@ -22,6 +22,7 @@ using kit::Metric;
 using kit::metric;
 constexpr int preferred_width = 480;
 constexpr auto title = "Options — LayerE";
+constexpr auto sound_settings_title = "Sound settings — LayerE";
 constexpr auto customize_label = "&Customize colors...";
 constexpr auto visual_label = "Enable &visual recognition";
 constexpr auto overlays_label = "Hide cooldown &overlays from screen capture and streams";
@@ -383,15 +384,44 @@ bool OptionsWindow::apply() {
   return true;
 }
 
+bool store_cue_audio_settings(const platform::CueAudioSettings &settings) {
+  if (!platform::write_cue_audio_settings(settings)) return false;
+  notify_editor_options_reload();
+  return true;
+}
+
+std::optional<platform::CueAudioSettings>
+usable_cue_audio_settings(Fl_Window &owner, const platform::CueAudioSettingsRead &read,
+                          const std::function<bool(const platform::CueAudioSettings &)> &store) {
+  if (read.fault.empty()) return read.value;
+  const auto in_use = std::to_string(read.value.volume_percent) + " %";
+  PromptRequest request;
+  request.owner = &owner;
+  request.title = sound_settings_title;
+  request.text =
+      "Could not use the saved sound settings because " + read.fault + ". LayerC " +
+      (read.value.muted ? "keeps sound cues muted, with the volume at " + in_use
+                        : "plays sound cues at " + in_use) +
+      " instead. Repair settings saves these values, and nothing changes until you choose it.";
+  request.buttons = {"Repair settings", "Cancel"};
+  request.mark = StatusKind::warning;
+  if (run_prompt(request).button != 0) return std::nullopt;
+  if (store(read.value)) return read.value;
+  message_prompt(&owner, sound_settings_title,
+                 "Could not repair the sound settings because they could not be saved. Check that "
+                 "you can change your LayerC settings, then try again.",
+                 StatusKind::failure);
+  return std::nullopt;
+}
+
 void show_options_dialog(EditorApp &app) {
   const bool behavior = editor_options_supported();
   auto loaded =
       behavior ? load_editor_options(editor_capture_exclusion_requested()) : EditorOptionsLoad{};
-#ifdef LAYERC_EDITOR_SOUND_CUES
-  const auto audio = platform::read_cue_audio_settings();
-  if (audio.fault.empty()) loaded.options.cue_audio = audio.value;
-#endif
   auto &owner = *app.main_window();
+#ifdef LAYERC_EDITOR_SOUND_CUES
+  loaded.options.cue_audio = usable_cue_audio_settings(owner, platform::read_cue_audio_settings());
+#endif
   int x = 0, y = 0, w = 0, h = 0;
   Fl::screen_work_area(x, y, w, h, owner.screen_num());
   OptionsWindow dialog(
@@ -410,11 +440,6 @@ void show_options_dialog(EditorApp &app) {
   dialog.show();
   if (!loaded.warning.empty())
     message_prompt(&dialog, title, std::string(loaded.warning), StatusKind::warning);
-#ifdef LAYERC_EDITOR_SOUND_CUES
-  if (!audio.fault.empty())
-    message_prompt(&dialog, title, "Sound controls are unavailable because " + audio.fault + ".",
-                   StatusKind::warning);
-#endif
   while (dialog.shown()) {
     Fl::wait();
     dialog.refresh_capture_warning();

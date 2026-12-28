@@ -7,6 +7,7 @@
 #include "platform/editor_options.hpp"
 
 #include <functional>
+#include <optional>
 
 class Fl_Button;
 
@@ -53,5 +54,13 @@ private:
 };
 
 void show_options_dialog(EditorApp &app);
+
+[[nodiscard]] bool store_cue_audio_settings(const platform::CueAudioSettings &settings);
+// The stored sound settings, or nothing while they are unusable. Then it says
+// why and offers a repair; only choosing that calls `store`.
+[[nodiscard]] std::optional<platform::CueAudioSettings>
+usable_cue_audio_settings(Fl_Window &owner, const platform::CueAudioSettingsRead &read,
+                          const std::function<bool(const platform::CueAudioSettings &)> &store =
+                              store_cue_audio_settings);
 
 } // namespace layerc::editor

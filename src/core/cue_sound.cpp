@@ -37,6 +37,19 @@ using Bytes = std::span<const std::byte>;
   return std::memcmp(bytes.data() + offset, tag.data(), tag.size()) == 0;
 }
 
+struct Refusal {
+  std::string_view message;
+  std::string_view fix{};
+};
+
+constexpr std::string_view export_again = "Export it again, or choose another WAV file.";
+constexpr Refusal incomplete_format{"the WAV format header is incomplete", export_again};
+constexpr Refusal damaged_format{"the WAV format header is damaged", export_again};
+constexpr Refusal unsupported_format{"this WAV format is not supported",
+                                     "Save it as 16-bit, 24-bit or 32-bit float."};
+constexpr Refusal cut_off{"the WAV file is cut off or damaged", export_again};
+constexpr Refusal no_audio{"the WAV file contains no audio"};
+
 struct Format {
   bool is_float{};
   std::uint32_t channels{};
@@ -45,30 +58,30 @@ struct Format {
 };
 
 // The format chunk, or why it cannot be used.
-[[nodiscard]] std::variant<Format, std::string_view> read_format(const Bytes chunk) {
-  if (chunk.size() < 16) return "the WAV format header is incomplete";
+[[nodiscard]] std::variant<Format, Refusal> read_format(const Bytes chunk) {
+  if (chunk.size() < 16) return incomplete_format;
   auto code = little_endian(chunk, 0, 2);
   Format format{.channels = little_endian(chunk, 2, 2), .rate = little_endian(chunk, 4, 4)};
   const auto block = little_endian(chunk, 12, 2);
   const auto bits = little_endian(chunk, 14, 2);
   if (code == extensible_format) {
-    if (chunk.size() < 40 || little_endian(chunk, 16, 2) < 22)
-      return "the WAV format header is incomplete";
+    if (chunk.size() < 40 || little_endian(chunk, 16, 2) < 22) return incomplete_format;
     // Fewer valid bits than the container holds would need another scale.
     if (little_endian(chunk, 18, 2) != bits ||
         std::memcmp(chunk.data() + 26, subformat_tail.data(), subformat_tail.size()) != 0)
-      return "this WAV format is not supported; use 16-bit, 24-bit or 32-bit float";
+      return unsupported_format;
     code = little_endian(chunk, 24, 2);
   }
   if (format.channels == 0 || format.channels > max_source_channels)
-    return "the WAV file must have 1 to 8 channels";
+    return Refusal{"the WAV file does not have 1 to 8 channels", "Save it as mono or stereo."};
   if (format.rate != 44'100 && format.rate != 48'000)
-    return "the WAV file must use a 44.1 kHz or 48 kHz sample rate";
+    return Refusal{"the WAV file does not use a 44.1 kHz or 48 kHz sample rate",
+                   "Save it at 44.1 kHz or 48 kHz."};
   format.is_float = code == float_format;
   if (!(code == pcm_format && (bits == 16 || bits == 24)) && !(format.is_float && bits == 32))
-    return "this WAV format is not supported; use 16-bit, 24-bit or 32-bit float";
+    return unsupported_format;
   format.sample_bytes = bits / 8;
-  if (block != format.channels * format.sample_bytes) return "the WAV format header is damaged";
+  if (block != format.channels * format.sample_bytes) return damaged_format;
   return format;
 }
 
@@ -92,32 +105,38 @@ void append(std::vector<std::byte> &out, const std::uint32_t value, const std::s
 
 } // namespace
 
+std::string cue_sound_error_text(const CueSoundError &error) {
+  return "Could not use this sound because " + error.message + ". " +
+         (error.fix.empty() ? "Choose another WAV file." : error.fix);
+}
+
 CueClipResult decode_cue_wav(const std::span<const std::byte> bytes) {
-  const auto fail = [](const std::string_view message) {
-    return CueClipResult{CueSoundError{std::string(message)}};
+  const auto fail = [](const Refusal &refusal) {
+    return CueClipResult{CueSoundError{std::string(refusal.message), std::string(refusal.fix)}};
   };
-  if (bytes.size() > max_cue_sound_source_bytes) return fail("the WAV file is larger than 16 MiB");
+  if (bytes.size() > max_cue_sound_source_bytes)
+    return fail({"the WAV file is larger than 16 MiB", "Choose or export a shorter sound."});
   if (bytes.size() < 12 || !has_tag(bytes, 0, "RIFF") || !has_tag(bytes, 8, "WAVE"))
-    return fail("the file is not a WAV file");
+    return fail({"the file is not a WAV file", "Choose a file saved as WAV."});
 
   std::optional<Format> format;
   std::optional<Bytes> data;
   // The size in the RIFF header is often wrong and says nothing the chunk
   // sizes do not, so only those are checked against the file.
   for (std::size_t offset = 12; !data;) {
-    if (bytes.size() - offset < 8) return fail("the WAV file contains no audio");
+    if (bytes.size() - offset < 8) return fail(no_audio);
     const std::size_t size = little_endian(bytes, offset + 4, 4);
     const auto is_format = has_tag(bytes, offset, "fmt ");
     const auto is_data = has_tag(bytes, offset, "data");
     offset += 8;
-    if (size > bytes.size() - offset) return fail("the WAV file is cut off or damaged");
+    if (size > bytes.size() - offset) return fail(cut_off);
     if (is_format) {
-      if (format) return fail("the WAV format header is damaged");
+      if (format) return fail(damaged_format);
       auto read = read_format(bytes.subspan(offset, size));
-      if (const auto *error = std::get_if<std::string_view>(&read)) return fail(*error);
+      if (const auto *error = std::get_if<Refusal>(&read)) return fail(*error);
       format = std::get<Format>(read);
     } else if (is_data) {
-      if (!format) return fail("the WAV format header is missing");
+      if (!format) return fail({"the WAV format header is missing", export_again});
       data = bytes.subspan(offset, size);
     }
     // Chunks start on even offsets; a file may end without the padding byte.
@@ -125,11 +144,11 @@ CueClipResult decode_cue_wav(const std::span<const std::byte> bytes) {
   }
 
   const std::size_t block = static_cast<std::size_t>(format->channels) * format->sample_bytes;
-  if (data->empty()) return fail("the WAV file contains no audio");
-  if (data->size() % block != 0) return fail("the WAV file is cut off or damaged");
+  if (data->empty()) return fail(no_audio);
+  if (data->size() % block != 0) return fail(cut_off);
   const auto count = data->size() / block;
   if (count > static_cast<std::size_t>(max_cue_sound_length.count()) * format->rate)
-    return fail("the sound is longer than 5 seconds");
+    return fail({"the sound is longer than 5 seconds", "Choose or export a shorter sound."});
 
   CueClip clip{.sample_rate = format->rate, .frames = {}};
   clip.frames.reserve(count);
@@ -138,7 +157,7 @@ CueClipResult decode_cue_wav(const std::span<const std::byte> bytes) {
     for (std::uint32_t channel{}; channel < format->channels; ++channel)
       sum +=
           read_sample(*data, frame * block + std::size_t{channel} * format->sample_bytes, *format);
-    if (!std::isfinite(sum)) return fail("the WAV file contains invalid samples");
+    if (!std::isfinite(sum)) return fail({"the WAV file contains invalid samples", export_again});
     const auto scaled = std::round(sum / format->channels * sample_scale);
     clip.frames.push_back(
         static_cast<std::int16_t>(std::clamp(scaled, -sample_scale, sample_scale - 1.0)));

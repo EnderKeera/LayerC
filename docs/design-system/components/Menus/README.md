@@ -3,7 +3,7 @@
 Every command has one home in the menu bar; a context menu is that command's group for the row you clicked.
 
 - **File:** every profile command, since the profile is the document: New profile (Ctrl+N), Duplicate profile, Rename profile, Turn on / Turn off profile, Delete profile... · Save (Ctrl+S), Save as... (Ctrl+Shift+S) · Import pack or JSON..., Export JSON..., Export pack... · Open profiles folder · Exit.
-- **Edit:** Undo (Ctrl+Z), Redo (Ctrl+Shift+Z or Ctrl+Y) · Add cooldown, Duplicate cooldown, Rename cooldown, Remove cooldown..., Edit groups... · Add item..., Edit item..., Automate item..., Move up, Move down, Remove item... · Split grouped bars · Bindings and Panels. Bindings contains Add key, Add mouse, Capture key..., HID binding... (Windows only) and Remove binding. Panels contains Add panel, Remove panel..., Choose colors... and Position on window.
+- **Edit:** Undo (Ctrl+Z), Redo (Ctrl+Shift+Z or Ctrl+Y) · Add cooldown, Duplicate cooldown, Rename cooldown, Remove cooldown..., Sound cues..., Edit groups... · Add item..., Edit item..., Automate item..., Move up, Move down, Remove item... · Split grouped bars · Bindings and Panels. Bindings contains Add key, Add mouse, Capture key..., HID binding... (Windows only) and Remove binding. Panels contains Add panel, Remove panel..., Choose colors... and Position on window.
 - **Tools:** Options... (Ctrl+,), Automation... · Detected tasks..., Runtime diagnostics....
 - **Help:** Keyboard shortcuts (F1) · About LayerC Editor.
 - **Context menus** for profile, cooldown, binding, panel and panel item rows, and empty profile space (New profile, Import pack or JSON...). They use the menu bar's verbs, order and shortcuts, without the noun, because the row is the object: Rename, Duplicate, Remove....

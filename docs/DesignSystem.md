@@ -33,12 +33,16 @@ widgets.
   context menu, and opens that sentence for the selected item.
 - The capture dialog also serves rules: it keeps one input and names the ones
   it drops before Use input.
+- **Sound cues...** joins the Edit menu and the cooldown context menu
+  ([Dialog](#dialog)). Options > Interface gains Sound volume and Mute sound
+  cues in builds that can play sound.
 
 ## Changes from v2.3.3
 
 - Tools > Options (Ctrl+,) is the single home for settings. Interface contains
   Text size, Theme preset (Copper, Teal, Plum, Slate or System), Customize
-  colors... and Show advanced settings (Ctrl+Shift+A). Behavior & capture
+  colors..., Show advanced settings (Ctrl+Shift+A), and Sound volume and Mute
+  sound cues where the build can play sound. Behavior & capture
   groups supported recognition, overlay and editor capture exclusion, and
   launcher update settings. Omit unsupported switches.
 - At 1920 × 1080 with standard desktop settings, Advanced at 90 % and 100 %
@@ -1001,7 +1005,7 @@ margins and `win-row-pitch` rows, and one row of buttons along the bottom.
   primary Close; messages (Keyboard shortcuts) use a primary OK; a
   confirmation puts its action first as primary, then the alternative, then
   Cancel; an editing dialog names its primary for what it does (Add item, Save
-  item) before Cancel.
+  item, Save cues) before Cancel.
 - Enter presses the primary button and Esc presses Cancel or Close.
 - **Automation:** Close, Esc and the title-bar button ask "These automation
   changes are not applied yet." (Apply changes · Discard · Cancel) while typed
@@ -1015,6 +1019,27 @@ margins and `win-row-pitch` rows, and one row of buttons along the bottom.
   come Try it, its result as a [StatusText](#statustext) line, and a `subtext`
   line that calls it a simulation; then a wiring warning as a `warning` line
   with Jump to binding or Jump to rule. A warning never blocks Apply.
+- **Sound cues:** Edit > Sound cues... edits the cues of one cooldown, and the
+  caption names it: "Sound cues for Dash — LayerE". Remove cue stands at the
+  left; Preview, Save cues (primary) and Cancel at the right.
+  - **Lists only select.** Cue picks the cue the fields below belong to, and
+    Sound its waveform. What adds or opens something is a button in the field
+    column under its list: Add cue, Add rising tone and Add warning and chime
+    under Cue, Browse for WAV file... under Sound. The WAV file entry stays
+    disabled until a file is chosen, so keys on the closed list skip it.
+  - **Hints** under those buttons say what holds: why a full cooldown takes no
+    more cues, how long the WAV file is, or that a missing or damaged one plays
+    a sine tone instead. Saving keeps the reference to a missing file.
+  - **Unsupported cue:** one from a newer LayerC keeps its row. Its fields are
+    blank and disabled, the hint says why, and Remove cue still works.
+  - **Refusals** name the field and what it takes ("Offset (ms) must be a whole
+    number from -600000 to 0."), then return to it with its text selected.
+  - **Preview** failures say why the sound did not play and what to do, never a
+    fault code, and appear on their own. Closing the dialog stops the sound.
+- **Sound settings:** Sound volume (0 to 100 %) and Mute sound cues apply to
+  every profile on the computer and to Preview. When the saved values are
+  unusable, Options and Preview say why and which values LayerC uses instead.
+  Only Repair settings writes them; after Cancel, Options leaves both out.
 
 The consumer supplies the caption, the content and which kind of dialog it is.
 The preview is the real Options dialog laid out by these rules.
@@ -1225,7 +1250,8 @@ group for the row you clicked.
   Import pack or JSON..., Export JSON..., Export pack... · Open profiles
   folder · Exit.
 - **Edit:** Undo (Ctrl+Z), Redo (Ctrl+Shift+Z or Ctrl+Y) · Add cooldown,
-  Duplicate cooldown, Rename cooldown, Remove cooldown..., Edit groups... ·
+  Duplicate cooldown, Rename cooldown, Remove cooldown..., Sound cues..., Edit
+  groups... ·
   Add item..., Edit item..., Automate item..., Move up, Move down, Remove
   item... · Split grouped bars · Bindings and Panels. Bindings contains Add key,
   Add mouse, Capture key..., HID binding... (Windows only) and Remove binding.

@@ -144,6 +144,8 @@ public:
   [[nodiscard]] std::span<const platform::EncodedCueSound> owned_cue_sounds() const noexcept {
     return owned_sounds_;
   }
+  // Refuses a sound the profile cannot hold. A sound that was already missing
+  // keeps its reference and never blocks the edit.
   [[nodiscard]] std::optional<std::string>
   edit_cues(std::size_t index, std::vector<core::CueDefinition> cues,
             std::span<const platform::EncodedCueSound> sounds);

@@ -36,10 +36,16 @@ struct CueClip {
 };
 
 struct CueSoundError {
+  // Why, as a clause without a full stop: "the file is not a WAV file".
   std::string message;
+  // What to do about it, as a whole sentence; may be empty.
+  std::string fix{};
 
   bool operator==(const CueSoundError &) const = default;
 };
+
+// The error as whole sentences for the person who picked the file.
+[[nodiscard]] std::string cue_sound_error_text(const CueSoundError &error);
 
 using CueClipResult = std::variant<CueClip, CueSoundError>;
 

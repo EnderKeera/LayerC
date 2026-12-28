@@ -1,5 +1,5 @@
 #include "linux_editor_dialog_fixture.hpp"
-#include "cue_window.hpp"
+#include "linux_editor_cue_dialog_cases.hpp"
 #include <FL/fl_draw.H>
 #include "empty_state_list.hpp"
 #include "kit/list_browser.hpp"
@@ -288,83 +288,12 @@ void linux_editor_playback_steady_deadline() {
   app.main_window()->hide();
 }
 
-namespace {
-struct CueDialogDrive {
-  bool cancel{};
-  bool ran{};
-  static void drive(void *data) {
-    auto &self = *static_cast<CueDialogDrive *>(data);
-    auto *dialog = Fl::modal();
-    if (!expect(dialog != nullptr, "sound editor opens modally")) return;
-    self.ran = true;
-    Fl_Choice *row{};
-    Fl_Input *offset{};
-    const auto find = [&](auto &visit, Fl_Group &group) -> void {
-      for (int i = 0; i < group.children(); ++i) {
-        auto *widget = group.child(i);
-        const auto *label = editor::accessibility::accessible_label(*widget);
-        if (label && label->label()) {
-          const std::string_view text(label->label());
-          if (text == "&Cue") row = dynamic_cast<Fl_Choice *>(widget);
-          if (text == "O&ffset (ms)") offset = dynamic_cast<Fl_Input *>(widget);
-        }
-        if (auto *nested = widget->as_group()) visit(visit, *nested);
-      }
-    };
-    find(find, *dialog);
-    auto *action = find_button(*dialog, self.cancel ? "Cancel" : "OK");
-    if (!expect(row && offset && action, "cue fields have accessible labels and dialog actions")) {
-      dialog->hide();
-      return;
-    }
-    if (!self.cancel) {
-      expect(!offset->active(), "no cues starts silent with disabled fields");
-      row->value(3);
-      row->do_callback();
-      expect(offset->active() && std::string_view(offset->value()) == "-3000",
-             "warning and chime starts with an editable early cue");
-      offset->value("-1250");
-      row->value(1);
-      row->do_callback();
-      expect(std::string_view(offset->value()) == "0", "second cue starts at ready");
-    } else {
-      offset->value("-2000");
-    }
-    action->do_callback();
-    if (dialog->shown()) dialog->hide();
-  }
-};
-
-void cue_dialog_transactions(editor::EditorSession &session) {
-  editor::EditorApp app;
-  app.build();
-  const auto original = session.document().profile();
-  const auto run = [&](bool cancel) {
-    CueDialogDrive drive{cancel};
-    Fl::add_timeout(0.01, CueDialogDrive::drive, &drive);
-    const bool saved = editor::edit_sound_cues(app, session, *app.main_window(), 0);
-    Fl::remove_timeout(CueDialogDrive::drive, &drive);
-    expect(drive.ran && saved != cancel, "cue editor respects OK and Cancel");
-  };
-  run(false);
-  const auto edited = session.document().profile();
-  const auto &cues = edited.cooldowns.front().cues;
-  expect(cues.size() == 2 && cues[0].offset == -1250ms && cues[1].offset == 0ms &&
-             cues[0].shape.sound != cues[1].shape.sound,
-         "switching rows stages both sounds in one draft");
-  run(true);
-  expect(session.document().profile() == edited, "Cancel leaves the cue timeline intact");
-  expect(session.undo() && session.document().profile() == original,
-         "one undo removes the entire cue edit");
-}
-} // namespace
-
 void linux_editor_cooldown_group_dialog_transactions() {
   Fixture fixture;
   fixture.store();
   editor::EditorSession session(fixture.path.parent_path());
   if (!expect(!session.open(0), "open the private group fixture")) return;
-  cue_dialog_transactions(session);
+  cue_dialog_cases(session);
   if (!expect(!session.open(0), "reset history after the cue dialog")) return;
   const auto original = session.document().profile();
   const std::function<editor::EditorStatusMark *(Fl_Group &)> find_group_mark =
