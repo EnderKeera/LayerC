@@ -841,6 +841,7 @@ LAYERC_TEST_MAIN(
     LAYERC_TEST_CASE(import_destination_race_and_invalid_json),
     LAYERC_TEST_CASE(automation_candidates_history_and_recovery),
     LAYERC_TEST_CASE(visual_candidates_history_and_recovery),
+    LAYERC_TEST_CASE(cue_sounds_follow_history_and_save),
     LAYERC_TEST_CASE(duplicate_templates_retains_bytes_and_commits_atomically),
     LAYERC_TEST_CASE(calibration_assets_publish_with_bundle_and_survive_undo),
     LAYERC_TEST_CASE(calibration_prepare_is_inert_and_accepts_once),

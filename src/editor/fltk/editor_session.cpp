@@ -115,6 +115,7 @@ std::optional<std::string> EditorSession::open(const std::size_t row) {
   // exactly its state and diagnostic after an explicit calibration repair.
   document_.open(scan_.profiles[row].path, std::move(*loaded_bundle));
   owned_assets_.clear();
+  owned_sounds_.clear();
   opened_ = true;
   mark_changed(false);
   return std::nullopt;
@@ -128,6 +129,7 @@ std::optional<std::string> EditorSession::open_path(const std::filesystem::path 
 
 void EditorSession::new_profile() {
   owned_assets_.clear();
+  owned_sounds_.clear();
   companion_ = {};
   rescan(RowOrder::kept);
   auto profile = make_new_profile();
@@ -159,6 +161,11 @@ std::optional<std::string> EditorSession::duplicate_current() {
       return "Not duplicated: " + error->message;
     assets = std::get<std::vector<platform::EncodedTemplateAsset>>(std::move(snapshot));
   }
+  const auto clips = platform::load_profile_cue_sounds(document_.path(), copy, owned_sounds_);
+  if (!clips.faults.empty()) return "Not duplicated: " + clips.faults.front().message + ".";
+  std::vector<platform::EncodedCueSound> sounds;
+  for (const auto &sound : clips.sounds)
+    sounds.push_back({sound.asset, core::encode_cue_wav(*sound.clip)});
   if (auto companion = companion_.optional_profile()) {
     companion->profile_id = copy.id;
     companion_ = platform::CompanionSidecarLoad::valid(std::move(*companion), {});
@@ -168,6 +175,7 @@ std::optional<std::string> EditorSession::duplicate_current() {
   if (visual) visual->profile_id = copy.id;
   if (automation) automation->profile_id = copy.id;
   owned_assets_ = std::move(assets);
+  owned_sounds_ = std::move(sounds);
   // The copy keeps editable modules; their profile ids realign at commit, and a
   // copy is unsaved by construction.
   document_.start_draft(std::move(copy), DraftOrigin::copy, std::move(visual),
@@ -178,6 +186,7 @@ std::optional<std::string> EditorSession::duplicate_current() {
 
 void EditorSession::close_document() {
   owned_assets_.clear();
+  owned_sounds_.clear();
   document_.close();
   companion_ = {};
   opened_ = false;
@@ -257,7 +266,46 @@ std::optional<std::string> EditorSession::edit_automation(
   return outcome.message;
 }
 
+std::optional<std::string>
+EditorSession::edit_cues(const std::size_t index, std::vector<core::CueDefinition> cues,
+                         const std::span<const platform::EncodedCueSound> sounds) {
+  if (!opened_ || index >= document_.profile().cooldowns.size()) return "Select a cooldown first.";
+  auto candidate = document_.profile();
+  candidate.cooldowns[index].cues = cues;
+  if (const auto invalid = core::validate_profile(candidate)) return profile_error_line(*invalid);
+  const auto referenced = core::cue_sound_assets(candidate);
+  const auto previous_size = owned_sounds_.size();
+  for (const auto &sound : sounds) {
+    if (std::ranges::find(referenced, sound.asset) != referenced.end() &&
+        std::ranges::find(owned_sounds_, sound.asset, &platform::EncodedCueSound::asset) ==
+            owned_sounds_.end())
+      owned_sounds_.push_back(sound);
+  }
+  if (owned_sounds_.size() != previous_size) {
+    const auto loaded =
+        platform::load_profile_cue_sounds(document_.path(), candidate, owned_sounds_);
+    if (!loaded.faults.empty()) {
+      owned_sounds_.resize(previous_size);
+      return "Could not add the sound: " + loaded.faults.front().message + ".";
+    }
+  }
+  const auto error = edit([&](auto &profile) { profile.cooldowns[index].cues = std::move(cues); });
+  if (error) owned_sounds_.resize(previous_size);
+  release_unreachable_assets();
+  return error;
+}
+
 void EditorSession::release_unreachable_assets() {
+  std::erase_if(owned_sounds_, [&](const platform::EncodedCueSound &sound) {
+    bool found = false;
+    document_.history().for_each_cooldown_list([&](const auto &cooldowns) {
+      if (found) return;
+      for (const auto &cooldown : cooldowns)
+        for (const auto &cue : cooldown.cues)
+          if (core::cue_asset(cue) == sound.asset) found = true;
+    });
+    return !found;
+  });
   std::erase_if(owned_assets_, [&](const platform::EncodedTemplateAsset &asset) {
     bool reachable{};
     document_.for_each_retained_visual([&](const std::optional<core::VisualProfile> &visual) {
@@ -377,15 +425,25 @@ SessionSaveOutcome EditorSession::save(const ConfirmUpgrade &confirm_upgrade, co
     for (const auto &asset : owned_assets_)
       if (references_template(*document_.visual(), asset.asset_sha256)) assets.push_back(asset);
   }
+  const auto referenced = core::cue_sound_assets(document_.profile());
+  std::vector<platform::EncodedCueSound> sounds;
+  for (const auto &sound : owned_sounds_)
+    if (std::ranges::find(referenced, sound.asset) != referenced.end()) sounds.push_back(sound);
   const auto commit =
       commit_document(document_, path, {.prompt_upgrade = !autosave, .create_only = draft},
                       confirm_upgrade, std::move(companion), [&](auto &mutations) {
-                        return platform::plan_profile_template_copies(path, assets, mutations);
+                        auto result =
+                            platform::plan_profile_template_copies(path, assets, mutations);
+                        if (result.failure) return result;
+                        return platform::plan_profile_cue_sounds(path, sounds, mutations);
                       });
   std::optional<ReloadResult> reload;
   if (commit.ok()) {
     // Published bytes now live in the store; unpublished ones stay owned
     // while history can still restore a reference to them.
+    std::erase_if(owned_sounds_, [&](const platform::EncodedCueSound &owned) {
+      return std::ranges::find(referenced, owned.asset) != referenced.end();
+    });
     std::erase_if(owned_assets_, [&](const platform::EncodedTemplateAsset &owned) {
       return std::ranges::find(assets, owned.asset_sha256,
                                &platform::EncodedTemplateAsset::asset_sha256) != assets.end();

@@ -133,6 +133,40 @@ void visual_candidates_history_and_recovery() {
          "unknown visual runtime values are refused");
 }
 
+void cue_sounds_follow_history_and_save() {
+  Fixture fixture;
+  fixture.store(true);
+  editor::EditorSession session(fixture.directory);
+  if (!expect(!session.open(0), "open a cue destination")) return;
+  const core::CueClip clip{48000, std::vector<std::int16_t>(4800, 100)};
+  const auto bytes = core::encode_cue_wav(clip);
+  const auto digest = core::sha256(bytes);
+  const std::array sounds{platform::EncodedCueSound{digest, bytes}};
+  core::CueDefinition cue;
+  cue.shape.sound = core::CueSound::file;
+  cue.asset = digest;
+  const auto path = platform::profile_cue_sound_path(fixture.path, digest);
+  if (!expect(!session.edit_cues(0, {cue}, sounds) && !std::filesystem::exists(path),
+              "choosing a sound only edits the draft"))
+    return;
+  expect(session.undo() && session.owned_cue_sounds().size() == 1 && session.redo(),
+         "redo retains the imported clip");
+  std::filesystem::create_directories(path);
+  expect(!session.save([] { return true; }).saved() && session.has_unsaved_changes() &&
+             session.owned_cue_sounds().size() == 1,
+         "a blocked sound destination keeps the draft for retry");
+  std::filesystem::remove(path);
+  if (!expect(session.save([] { return true; }).saved() && session.owned_cue_sounds().empty(),
+              "retry publishes the clip with its reference"))
+    return;
+  if (!expect(!session.duplicate_current(), "duplicate snapshots stored sounds")) return;
+  std::filesystem::remove(path);
+  if (!expect(session.save([] { return true; }).saved(), "save copy without its source")) return;
+  const auto loaded =
+      platform::load_profile_cue_sounds(session.document().path(), session.document().profile());
+  expect(loaded.find(digest) && *loaded.find(digest) == clip, "copy plays the same samples");
+}
+
 void duplicate_templates_retains_bytes_and_commits_atomically() {
   Fixture fixture;
   fixture.store(true);

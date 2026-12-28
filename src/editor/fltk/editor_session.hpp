@@ -8,6 +8,7 @@
 #include "visual_assignment.hpp"
 #include "layerc/bundle/profile_pack.hpp"
 #include "layerc/platform/profile_store.hpp"
+#include "layerc/platform/profile_cue_sounds.hpp"
 #include "layerc/platform/profile_visual_assets.hpp"
 
 #include <cstddef>
@@ -140,6 +141,13 @@ public:
   // Removes a cooldown with its bindings, panel memberships and module
   // references, refusing when a group or rule still depends on it.
   [[nodiscard]] std::optional<std::string> remove_cooldown(std::string_view id);
+  [[nodiscard]] std::span<const platform::EncodedCueSound> owned_cue_sounds() const noexcept {
+    return owned_sounds_;
+  }
+  [[nodiscard]] std::optional<std::string>
+  edit_cues(std::size_t index, std::vector<core::CueDefinition> cues,
+            std::span<const platform::EncodedCueSound> sounds);
+
   void end_text_edit();
   // The user approved the one-way format upgrade before it is saved, so the
   // migrated document may be shown to LayerD.
@@ -198,6 +206,7 @@ private:
   // stay owned until the document closes, so Undo can restore references that
   // a later Save still publishes, even after the source namespace is deleted.
   std::vector<layerc::platform::EncodedTemplateAsset> owned_assets_;
+  std::vector<platform::EncodedCueSound> owned_sounds_;
   std::uint64_t edit_generation_{};
   bool last_edit_was_text_{};
   std::function<void()> change_listener_;

@@ -84,6 +84,7 @@ inline std::optional<platform::ProfileBundleLoad> load(const std::filesystem::pa
 } // namespace
 
 void visual_candidates_history_and_recovery();
+void cue_sounds_follow_history_and_save();
 void duplicate_templates_retains_bytes_and_commits_atomically();
 void calibration_assets_publish_with_bundle_and_survive_undo();
 void calibration_prepare_is_inert_and_accepts_once();

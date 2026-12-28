@@ -89,6 +89,14 @@ public:
   // that retained snapshots reference. Stored entries keep only that member
   // apart from the fields they changed, so no full snapshot is materialised.
   template <typename Visit>
+  void for_each_cooldown_list(Visit &&visit) const {
+    visit(baseline_.profile.cooldowns);
+    if (saved_) visit(saved_->profile.cooldowns);
+    for (const auto &stored : undo_) visit(*stored.cooldowns);
+    for (const auto &stored : redo_) visit(*stored.cooldowns);
+  }
+
+  template <typename Visit>
   void for_each_visual_profile(Visit &&visit) const {
     visit(baseline_.visual_profile);
     if (saved_) visit(saved_->visual_profile);
