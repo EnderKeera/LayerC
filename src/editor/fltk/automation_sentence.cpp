@@ -345,10 +345,33 @@ int sentence_home(const Graph &graph, const SimpleForm &form) {
     });
   };
   const auto found = std::ranges::find_if(graph->automations, [&](const auto &automation) {
-    return std::ranges::any_of(automation.rules, acts_on_it);
+    return automation.enabled && std::ranges::any_of(automation.rules, acts_on_it);
   });
   return found == graph->automations.end() ? -1
                                            : static_cast<int>(found - graph->automations.begin());
+}
+
+WiringLine wiring_line(const std::vector<WiringWarning> &warnings, const AutomationSelection shown,
+                       const bool current) {
+  WiringLine line;
+  std::vector<AutomationSelection> others;
+  for (const auto &warning : warnings) {
+    const AutomationSelection place{static_cast<int>(warning.automation),
+                                    static_cast<int>(warning.rule), -1};
+    if (place.automation != shown.automation || place.rule != shown.rule) {
+      if (std::ranges::find(others, place) == others.end()) others.push_back(place);
+    } else if (current) {
+      if (!line.text.empty()) line.text += '\n';
+      line.text += warning.text;
+      if (!line.binding) line.binding = warning.binding;
+    }
+  }
+  if (line.text.empty() && !others.empty()) {
+    line.text = others.size() == 1U ? "Another rule needs a look."
+                                    : std::to_string(others.size()) + " other rules need a look.";
+    line.other_rule = others.front();
+  }
+  return line;
 }
 
 } // namespace layerc::editor

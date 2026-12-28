@@ -174,7 +174,8 @@ struct LinuxAutomationEditor::Impl : AutomationControls {
   void discard();
   // Asked before anything here that would lose the pending text: closing,
   // another row, or a command that changes the graph. False keeps editing. A new
-  // sentence that nobody touched goes without a question.
+  // sentence that nobody touched needs no question, but stays open: the caller
+  // drops it once it goes ahead, not when it may still stop.
   [[nodiscard]] bool settle_pending();
   void accept_pending();
   void validate_json();

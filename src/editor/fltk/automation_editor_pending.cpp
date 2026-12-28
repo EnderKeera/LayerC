@@ -52,9 +52,9 @@ LinuxAutomationEditor::Impl::merge_typed(const core::GameProfile &profile,
     if (where != nullptr) *where = std::get<AutomationSelection>(added);
     return std::nullopt;
   }
-  auto refusal = merge_pending_fields(graph, pending_base, typed_fields());
+  // Before the merge, which can give the rule another id but not another place.
   if (where != nullptr) *where = locate_pending(pending_base, graph);
-  return refusal;
+  return merge_pending_fields(graph, pending_base, typed_fields());
 }
 
 AutomationPendingFields LinuxAutomationEditor::Impl::typed_fields() const {
@@ -163,10 +163,7 @@ void LinuxAutomationEditor::Impl::discard() {
 }
 
 bool LinuxAutomationEditor::Impl::settle_pending() {
-  if (pending == Pending::none) {
-    if (adding()) drop_pending();
-    return true;
-  }
+  if (pending == Pending::none) return true;
   PromptRequest request;
   request.owner = page->window();
   request.title = "Unapplied changes";

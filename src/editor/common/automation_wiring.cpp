@@ -4,7 +4,10 @@
 
 #include <algorithm>
 #include <array>
+#include <optional>
+#include <string>
 #include <string_view>
+#include <utility>
 
 namespace layerc::editor {
 namespace {
@@ -77,17 +80,27 @@ std::string double_trigger_text(const core::GameProfile &profile, const core::In
   return text + " \u2014 one press may trigger it twice. Remove the binding or this rule.";
 }
 
-// Timers are shared by the whole session: any enabled automation can start one
-// for a rule in another.
-bool timer_started(const core::AutomationProfile &graph, const std::string_view timer_id) {
-  return std::ranges::any_of(graph.automations, [&](const auto &automation) {
-    return automation.enabled && std::ranges::any_of(automation.rules, [&](const auto &rule) {
-             return std::ranges::any_of(rule.actions, [&](const auto &action) {
-               return action.kind == AutomationActionKind::create_timer &&
-                      action.target == timer_id;
-             });
-           });
-  });
+// Why no rule can start the timer, or nothing. Timers are shared by the whole
+// session: any automation that is on can start one for a rule in another.
+std::optional<std::string> orphan_timer_text(const core::AutomationProfile &graph,
+                                             const std::string_view timer_id) {
+  const core::AutomationDefinition *off{};
+  for (const auto &automation : graph.automations) {
+    const bool starts = std::ranges::any_of(automation.rules, [&](const auto &rule) {
+      return std::ranges::any_of(rule.actions, [&](const auto &action) {
+        return action.kind == AutomationActionKind::create_timer && action.target == timer_id;
+      });
+    });
+    if (!starts) continue;
+    if (automation.enabled) return std::nullopt;
+    if (off == nullptr) off = &automation;
+  }
+  if (off == nullptr)
+    return "No rule starts this timer \u2014 this rule never runs. Add a rule that starts it, or "
+           "choose another timer.";
+  return "The automation \"" + (off->name.empty() ? off->id : off->name) +
+         "\" starts this timer but is off \u2014 this rule never runs. Turn that automation on, or "
+         "choose another timer.";
 }
 } // namespace
 
@@ -107,13 +120,13 @@ std::vector<WiringWarning> automation_wiring(const core::GameProfile &profile,
       const auto &rule = automation.rules[r];
       const auto &source = rule.source_filter;
       if (source.empty()) continue;
-      if (rule.event == AutomationEventKind::timer_fired && !timer_started(*graph, source))
-        warnings.push_back({.kind = WiringKind::orphan_timer,
-                            .automation = a,
-                            .rule = r,
-                            .binding = std::nullopt,
-                            .text = "No rule starts this timer \u2014 this rule never runs. Add a "
-                                    "rule that starts it, or choose another timer."});
+      if (rule.event == AutomationEventKind::timer_fired)
+        if (auto text = orphan_timer_text(*graph, source))
+          warnings.push_back({.kind = WiringKind::orphan_timer,
+                              .automation = a,
+                              .rule = r,
+                              .binding = std::nullopt,
+                              .text = *std::move(text)});
       if (rule.event != AutomationEventKind::input_pressed || !bindings_trigger ||
           rule.condition != always)
         continue;

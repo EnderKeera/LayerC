@@ -12,7 +12,8 @@ namespace layerc::editor {
 // Unapplied Automation text and the rules for bringing it into a graph that may
 // have changed since it was typed (undo, or an edit in the main window).
 
-// The accepted graph and the selection when the typing began.
+// The accepted graph and the selection when the typing began. A selection
+// without an automation never means the first one.
 struct AutomationPendingBase {
   std::optional<layerc::core::AutomationProfile> graph;
   AutomationSelection selection;

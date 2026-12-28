@@ -8,6 +8,13 @@
 namespace layerc::editor {
 namespace core = layerc::core;
 namespace {
+// Where the typing began. A negative automation is a new one: clamping alone
+// would turn it into the first.
+AutomationSelection base_selection(const AutomationPendingBase &base) {
+  return base.selection.automation < 0 ? AutomationSelection{}
+                                       : clamp_selection(base.graph, base.selection);
+}
+
 const core::AutomationRule *selected_rule(const std::optional<core::AutomationProfile> &graph,
                                           const AutomationSelection selection) {
   return !graph || selection.rule < 0
@@ -49,7 +56,7 @@ std::optional<std::string> merge_sentence(std::optional<core::AutomationProfile>
 
 AutomationSelection locate_pending(const AutomationPendingBase &base,
                                    const std::optional<core::AutomationProfile> &graph) {
-  const auto was = clamp_selection(base.graph, base.selection);
+  const auto was = base_selection(base);
   if (was.automation < 0 || !graph) return {};
   const auto &before = base.graph->automations[static_cast<std::size_t>(was.automation)];
   const auto item =
@@ -80,7 +87,7 @@ AutomationSelection locate_pending(const AutomationPendingBase &base,
 
 bool automation_fields_pending(const AutomationPendingBase &base,
                                const AutomationPendingFields &typed) {
-  const auto was = clamp_selection(base.graph, base.selection);
+  const auto was = base_selection(base);
   if (was.automation < 0) return false;
   const auto &before = base.graph->automations[static_cast<std::size_t>(was.automation)];
   return typed.name != before.name || typed.enabled != before.enabled;
@@ -88,8 +95,8 @@ bool automation_fields_pending(const AutomationPendingBase &base,
 
 bool node_fields_pending(const AutomationPendingBase &base, const AutomationPendingFields &typed) {
   if (base.added) return true;
-  const auto was = clamp_selection(base.graph, base.selection);
-  if (was.rule < 0) return false;
+  const auto was = base_selection(base);
+  if (was.rule < 0) return typed.sentence || typed.sentence_problem; // merging refuses it
   if (sentence_pending(base, was, typed)) return true;
   const auto old = automation_node_fields(*base.graph, was);
   const auto &now = typed.node;
@@ -102,7 +109,7 @@ bool node_fields_pending(const AutomationPendingBase &base, const AutomationPend
 std::optional<std::string> merge_automation_fields(std::optional<core::AutomationProfile> &graph,
                                                    const AutomationPendingBase &base,
                                                    const AutomationPendingFields &typed) {
-  const auto was = clamp_selection(base.graph, base.selection);
+  const auto was = base_selection(base);
   if (was.automation < 0) return "Select an automation first.";
   const auto now = locate_pending(base, graph);
   if (now.automation < 0)
@@ -115,7 +122,7 @@ std::optional<std::string> merge_automation_fields(std::optional<core::Automatio
 }
 
 void accept_automation_fields(AutomationPendingBase &base, const AutomationPendingFields &typed) {
-  const auto was = clamp_selection(base.graph, base.selection);
+  const auto was = base_selection(base);
   if (was.automation < 0) return;
   auto &item = base.graph->automations[static_cast<std::size_t>(was.automation)];
   item.name = typed.name;
@@ -124,7 +131,7 @@ void accept_automation_fields(AutomationPendingBase &base, const AutomationPendi
 
 void follow_automation_fields(AutomationPendingBase &base, AutomationPendingFields &typed,
                               const std::optional<core::AutomationProfile> &graph) {
-  const auto was = clamp_selection(base.graph, base.selection);
+  const auto was = base_selection(base);
   const auto now = locate_pending(base, graph);
   if (was.automation < 0 || now.automation < 0) return;
   auto &before = base.graph->automations[static_cast<std::size_t>(was.automation)];
@@ -137,12 +144,17 @@ std::optional<std::string> merge_pending_fields(std::optional<core::AutomationPr
                                                 const AutomationPendingBase &base,
                                                 const AutomationPendingFields &typed) {
   if (auto refusal = merge_automation_fields(graph, base, typed)) return refusal;
-  const auto was = clamp_selection(base.graph, base.selection);
+  const auto was = base_selection(base);
   const auto now = locate_pending(base, graph);
   if ((was.rule >= 0 && now.rule < 0) || (was.action >= 0 && now.action < 0))
     return "The rule or action these changes were typed for was changed or removed.";
 
-  if (now.rule < 0) return std::nullopt;
+  if (now.rule < 0) {
+    if (typed.sentence || typed.sentence_problem)
+      return "Could not apply the sentence, because it belongs to no rule. Select a rule, or start "
+             "a new sentence.";
+    return std::nullopt;
+  }
 
   if (typed.sentence || typed.sentence_problem) {
     if (sentence_pending(base, was, typed))
@@ -176,7 +188,7 @@ AutomationEditResult add_pending_rule(std::optional<core::AutomationProfile> &gr
                                       const core::GameProfile &profile,
                                       const AutomationPendingFields &typed) {
   AutomationSelection home;
-  if (clamp_selection(base.graph, base.selection).automation >= 0) {
+  if (base_selection(base).automation >= 0) {
     if (auto refusal = merge_automation_fields(graph, base, typed)) return *std::move(refusal);
     home = locate_pending(base, graph);
   }

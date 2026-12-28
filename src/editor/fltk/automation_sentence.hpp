@@ -1,6 +1,7 @@
 #pragma once
 
 #include "automation_simple.hpp"
+#include "automation_wiring.hpp"
 
 #include <cstddef>
 #include <optional>
@@ -71,8 +72,20 @@ struct ItemSentence {
 item_sentence(const layerc::core::GameProfile &profile,
               const std::optional<layerc::core::AutomationProfile> &graph,
               const layerc::core::Panel &panel, const layerc::core::OverlayItem &item);
-// The first automation with a rule that acts on the same thing, or -1.
+// The first automation that is on and has a rule that acts on the same thing,
+// or -1. A rule added to one that is off would never run.
 [[nodiscard]] int sentence_home(const std::optional<layerc::core::AutomationProfile> &graph,
                                 const SimpleForm &form);
+
+// The line under a rule: its own warnings, else that other rules have some.
+struct WiringLine {
+  std::string text;
+  std::optional<std::size_t> binding; // of the rule's first warning about one
+  std::optional<AutomationSelection> other_rule;
+};
+// `shown` is the rule on screen. Its warnings count only while they are about
+// the text on screen; they never count as another rule's.
+[[nodiscard]] WiringLine wiring_line(const std::vector<WiringWarning> &warnings,
+                                     AutomationSelection shown, bool current);
 
 } // namespace layerc::editor

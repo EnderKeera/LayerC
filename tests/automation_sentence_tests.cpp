@@ -184,6 +184,9 @@ void items() {
              sentence_home(homes, {InputPressedTrigger{}, AddToVariableAction{"attempts"}}) == -1 &&
              sentence_home(std::nullopt, {}) == -1,
          "a rule joins the automation that already acts on the same thing");
+  homes->automations[1].enabled = false;
+  expect(sentence_home(homes, {InputPressedTrigger{}, AddToVariableAction{"ratio"}}) == -1,
+         "but not one that is off, where it would never run");
 }
 
 // One automation with one stored rule, its number written as a whole number
@@ -297,6 +300,115 @@ void pending_additions() {
              gone == before,
          "a removed automation refuses the rule");
 }
+
+// "New automation" and Automate... beside automations that are already there.
+void additions_without_a_home() {
+  const auto profile = fixture_profile();
+  for (const bool on : {true, false}) {
+    const std::string state = on ? " (on)" : " (off)";
+    auto stored = with_rule(profile);
+    stored->automations[0].enabled = on;
+    AutomationPendingBase base{stored, {-1, -1, -1}, "Attempts"};
+    // What the window holds then: an empty name and a cleared check box.
+    AutomationPendingFields typed;
+    typed.sentence = SimpleForm{InputPressedTrigger{key_q}, AddToVariableAction{"attempts"}};
+    expect(locate_pending(base, stored) == AutomationSelection{} &&
+               !automation_fields_pending(base, typed) && node_fields_pending(base, typed),
+           "a new automation is not the first one" + state);
+    auto graph = stored;
+    const auto added = add_pending_rule(graph, base, profile, typed);
+    expect(added == AutomationEditResult(AutomationSelection{1, 0, -1}) &&
+               graph->automations.size() == 2 && graph->automations[0] == stored->automations[0] &&
+               graph->automations[1].name == "Attempts" && graph->automations[1].enabled &&
+               validate_automation_graph(*graph, profile).empty(),
+           "the rule gets an automation of its own and the first stays as it was" + state);
+
+    graph = stored;
+    expect(merge_automation_fields(graph, base, typed).has_value() && graph == stored,
+           "the empty name never reaches the first automation" + state);
+    accept_automation_fields(base, typed);
+    follow_automation_fields(base, typed, stored);
+    expect(base.graph == stored && typed.name.empty() && !typed.enabled,
+           "nor does it take the first one's name" + state);
+  }
+}
+
+void sentence_without_a_rule() {
+  const auto profile = fixture_profile();
+  const auto stored = with_rule(profile);
+  for (const int automation : {0, -1}) {
+    const AutomationPendingBase base{stored, {automation, -1, -1}, std::nullopt};
+    auto typed = fields_of(stored, {0, -1, -1});
+    auto graph = stored;
+    expect(!node_fields_pending(base, typed), "without a sentence there is nothing to write");
+    typed.sentence = SimpleForm{InputPressedTrigger{key_q}, AddToVariableAction{"attempts"}};
+    const auto refusal = merge_pending_fields(graph, base, typed);
+    expect(node_fields_pending(base, typed) && refusal && !refusal->empty() && graph == stored,
+           "a sentence that belongs to no rule is refused, never reported as applied");
+    if (automation == 0)
+      expect(refusal == "Could not apply the sentence, because it belongs to no rule. Select a "
+                        "rule, or start a new sentence.",
+             "and says why and what to do: " + refusal.value_or(""));
+  }
+}
+
+void warning_lines() {
+  const auto profile = fixture_profile();
+  auto graph = fixture_graph(profile);
+  graph->automations = {
+      {.id = "waits",
+       .rules = {build_simple_rule(
+           "fired", {TimerFiredTrigger{"buff"}, TriggerCooldownAction{"dash"}}, graph)}},
+      {.id = "starts",
+       .name = "Buffs",
+       .enabled = false,
+       .rules = {build_simple_rule("start", {SessionStartedTrigger{}, StartTimerAction{"buff", 1s}},
+                                   graph)}}};
+  const auto text = [&] {
+    const auto warnings = automation_wiring(profile, graph);
+    return warnings.size() == 1 ? warnings[0].text : std::to_string(warnings.size()) + " warnings";
+  };
+  expect(text() == "The automation \"Buffs\" starts this timer but is off \u2014 this rule never "
+                   "runs. Turn that automation on, or choose another timer.",
+         "a starter that is off is named: " + text());
+  graph->automations[1].name.clear();
+  expect(text().starts_with("The automation \"starts\" "), "by its id when it has no name");
+  auto running = graph;
+  running->automations.push_back(running->automations[1]);
+  running->automations.back().enabled = true;
+  expect(automation_wiring(profile, running).empty(), "one that is on is enough");
+  graph->automations[1].rules[0].actions[0].target = "other";
+  expect(text() == "No rule starts this timer \u2014 this rule never runs. Add a rule that starts "
+                   "it, or choose another timer.",
+         "without any starter it says so");
+
+  const std::vector<WiringWarning> warnings{{.kind = WiringKind::orphan_timer,
+                                             .automation = 0,
+                                             .rule = 1,
+                                             .binding = {},
+                                             .text = "first"},
+                                            {.kind = WiringKind::double_trigger,
+                                             .automation = 0,
+                                             .rule = 1,
+                                             .binding = 3,
+                                             .text = "second"},
+                                            {.kind = WiringKind::orphan_timer,
+                                             .automation = 2,
+                                             .rule = 0,
+                                             .binding = {},
+                                             .text = "third"}};
+  const auto own = wiring_line(warnings, {0, 1, 0}, true);
+  expect(own.text == "first\nsecond" && own.binding == 3U && !own.other_rule,
+         "a rule shows its own warnings");
+  const auto stale = wiring_line(warnings, {0, 1, -1}, false);
+  expect(stale.text == "Another rule needs a look." &&
+             stale.other_rule == AutomationSelection{2, 0, -1},
+         "while its text cannot be applied, only the other rule counts");
+  expect(wiring_line({warnings[0], warnings[1]}, {0, 1, -1}, false).text.empty(),
+         "the rule on screen is never another rule");
+  expect(wiring_line(warnings, {-1, -1, -1}, false).text == "2 other rules need a look.",
+         "a new sentence has only other rules");
+}
 } // namespace
 
 void automation_sentence_contracts() {
@@ -305,4 +417,7 @@ void automation_sentence_contracts() {
   items();
   pending_edits();
   pending_additions();
+  additions_without_a_home();
+  sentence_without_a_rule();
+  warning_lines();
 }

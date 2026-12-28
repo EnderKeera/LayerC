@@ -31,6 +31,7 @@ bool LinuxAutomationEditor::Impl::edit_graph(
     message(StatusKind::failure, "Not changed: " + *error);
     return false;
   }
+  if (adding()) drop_pending(); // only now: a refusal above leaves the sentence open
   selection = next;
   refresh();
   message(StatusKind::information, "Automation changed. " + app.edit_status(), StatusVoice::silent);

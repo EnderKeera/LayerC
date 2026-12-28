@@ -104,7 +104,9 @@ bool LinuxAutomationEditor::Impl::update_availability() {
                          .value_or("");
   auto add_refusal = basic_lock;
   if (add_refusal.empty() && selection.automation < 0)
-    add_refusal = "Create an automation before adding to it.";
+    add_refusal = document.automation() && !document.automation()->automations.empty()
+                      ? "Select an automation before adding to it."
+                      : "Create an automation before adding to it.";
   if (const auto *entry = automation_palette_entry(palette->value()); entry && add_refusal.empty())
     add_refusal = palette_unavailable(document.profile(), document.automation(), selection, *entry)
                       .value_or("");
@@ -273,10 +275,13 @@ void LinuxAutomationEditor::Impl::refresh() {
                                                    "Choose a preset and press New automation."};
   static constexpr EditorEmptyState no_selection{"No rules or actions",
                                                  "Create an automation first."};
+  static constexpr EditorEmptyState new_automation{
+      "No rules or actions", "Fill in the sentence and press Apply properties."};
   static constexpr EditorEmptyState no_rules{"No rules or actions",
                                              "Choose a node and press Add node."};
   apply_empty_state(*automations, blocked ? &unavailable : &no_automations);
   apply_empty_state(*nodes, blocked                    ? &unavailable
+                            : adding()                 ? &new_automation
                             : selection.automation < 0 ? &no_selection
                                                        : &no_rules);
   // Unfinished text is no simulator failure until the simulator is shown.

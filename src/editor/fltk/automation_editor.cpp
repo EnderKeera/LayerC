@@ -149,7 +149,10 @@ void LinuxAutomationEditor::automate(const ItemSentence &item) {
   if (impl_ && shown()) impl_->automate(item);
 }
 void LinuxAutomationEditor::close() {
-  if (impl_ && !impl_->settle_pending()) return;
+  if (impl_) {
+    if (!impl_->settle_pending()) return;
+    if (impl_->adding()) impl_->drop_pending();
+  }
   hide();
 }
 void LinuxAutomationEditor::hide() {

@@ -333,6 +333,181 @@ void preset_asks_for_its_key() {
   Access::window(app).hide();
 }
 
+// Stores one more automation, already saved, and opens the editor on it.
+void seed(editor::EditorApp &app, core::AutomationDefinition automation) {
+  const auto refused = app.session.edit_automation([&](auto &graph) -> std::optional<std::string> {
+    graph->automations.push_back(std::move(automation));
+    return std::nullopt;
+  });
+  app.refresh();
+  expect(!refused && app.save(), "store an automation first: " + refused.value_or(""));
+}
+core::AutomationDefinition counting(const bool on) {
+  auto rule = editor::build_simple_rule(
+      "count", {editor::InputPressedTrigger{key_e}, editor::AddToVariableAction{"attempts"}},
+      std::nullopt);
+  return {.id = "mine", .name = "Mine", .enabled = on, .rules = {std::move(rule)}};
+}
+
+void new_sentences_leave_other_automations_alone() {
+  for (const bool on : {true, false}) {
+    const std::string state = on ? " (on)" : " (off)";
+    Fixture fixture;
+    store_items(fixture);
+    editor::EditorApp app;
+    show(app);
+    seed(app, counting(on));
+    const auto before = graph_json(app);
+    const auto mine = graph_of(app)->automations.front();
+    const auto stands_alone = [&](const std::string_view name) {
+      const auto &all = graph_of(app)->automations;
+      return all.size() == 2 && all[0] == mine && all[1].name == name && all[1].enabled &&
+             all[1].rules.size() == 1;
+    };
+
+    app.command(Command::automation);
+    blank(app, "Starter preset").value(1);
+    press(app, "New automation");
+    const auto &nodes = automation_control<Fl_Hold_Browser>(app, "Rules and actions");
+    expect(automation_control<Fl_Hold_Browser>(app, "Automations").value() == 0 &&
+               editor::accessibility::accessible_description(nodes).find("Fill in the sentence") !=
+                   std::string::npos,
+           "a new automation selects no stored one" + state);
+    choose(app, "Input", "Q");
+    auto &name = automation_control<Fl_Input>(app, "Automation name");
+    expect(!name.active_r() && std::string_view(name.value()).empty(),
+           "it has no name to edit yet" + state);
+    press(app, "Apply properties");
+    expect(stands_alone("Input cooldown"),
+           "the preset's rule gets its own automation; the stored one keeps its name" + state);
+    app.command(Command::undo);
+    expect(graph_json(app) == before, "in one undo step" + state);
+
+    // Row 3 is a timer that nothing acts on yet. The counter's own automation
+    // takes another rule only while it is on.
+    automate_row(app, 3);
+    choose(app, "Input", "Q");
+    press(app, "Apply properties");
+    expect(stands_alone("Buff"), "Automate... makes one too" + state);
+    app.command(Command::undo);
+    expect(graph_json(app) == before, "also in one undo step" + state);
+    automate_row(app, 2);
+    choose(app, "Input", "Q");
+    press(app, "Apply properties");
+    expect(on ? graph_of(app)->automations.size() == 1 &&
+                    graph_of(app)->automations[0].rules.size() == 2
+              : stands_alone("Attempts"),
+           "a counter's rule joins its automation unless that is off" + state);
+    Access::window(app).hide();
+  }
+}
+
+// A command that stops half-way leaves the untouched sentence as it was.
+void stopped_commands_keep_the_sentence() {
+  Fixture fixture;
+  store_items(fixture);
+  editor::EditorApp app;
+  show(app);
+  seed(app, counting(true));
+  constexpr std::string_view words = "When \u2026 is pressed, add 1 to Attempts.";
+  const auto before = graph_json(app);
+  automate_row(app, 2);
+  {
+    Answer cancel("Cancel");
+    press(app, "Remove automation");
+    expect(cancel.delivered() && cancel.title() == "Remove automation" &&
+               graph_json(app) == before && says(app, words) && !pending(app),
+           "a cancelled Remove automation keeps the open sentence");
+  }
+  choose(app, "Input", "Q");
+  press(app, "Apply properties");
+  expect(rule_count(app) == 2 && !pending(app) &&
+             says(app, "When Q is pressed, add 1 to Attempts."),
+         "and the sentence still becomes a rule");
+  app.command(Command::undo);
+  expect(graph_json(app) == before, "in one undo step");
+
+  automate_row(app, 2);
+  auto *duration = Access::duration(app);
+  const std::string stored = duration->value();
+  duration->value("nan");
+  app.field_changed(duration);
+  press(app, "New automation"); // the blank preset
+  expect(graph_json(app) == before && says(app, words),
+         "a main field that cannot be applied stops the command, not the sentence");
+  duration->value(stored.c_str());
+  app.field_changed(duration);
+  choose(app, "Input", "Q");
+  press(app, "Apply properties");
+  expect(rule_count(app) == 2, "which can still be applied");
+  Access::window(app).hide();
+}
+
+void refused_command_keeps_the_sentence() {
+  Fixture fixture;
+  store_items(fixture);
+  editor::EditorApp app;
+  show(app);
+  auto full = counting(true);
+  while (full.rules.size() < core::max_automation_rules) {
+    full.rules.push_back(full.rules.front());
+    full.rules.back().id = "count-" + std::to_string(full.rules.size());
+  }
+  seed(app, std::move(full));
+  automate_row(app, 2);
+  press(app, "Add node");
+  expect(rule_count(app) == core::max_automation_rules &&
+             says(app, "When \u2026 is pressed, add 1 to Attempts."),
+         "a refused edit keeps the open sentence");
+  choose(app, "Input", "Q");
+  press(app, "Apply properties");
+  expect(rule_count(app) == core::max_automation_rules && pending(app),
+         "a sentence that does not fit is refused and stays, never reported as applied");
+  Access::automation(app)->discard_pending();
+  Access::window(app).hide();
+}
+
+void warnings_name_the_right_rule() {
+  Fixture fixture;
+  store_items(fixture);
+  editor::EditorApp app;
+  show(app);
+  seed(app,
+       {.id = "waits",
+        .name = "Waits",
+        .rules = {editor::build_simple_rule(
+            "fired", {editor::TimerFiredTrigger{"buff"}, editor::TriggerCooldownAction{"dash"}},
+            std::nullopt)}});
+  seed(app, {.id = "starts",
+             .name = "Buffs",
+             .enabled = false,
+             .rules = {editor::build_simple_rule(
+                 "start",
+                 {editor::SessionStartedTrigger{},
+                  editor::StartTimerAction{"buff", std::chrono::seconds(5)}},
+                 std::nullopt)}});
+  app.command(Command::automation);
+  auto &nodes = automation_control<Fl_Hold_Browser>(app, "Rules and actions");
+  nodes.value(1);
+  nodes.do_callback();
+  constexpr std::string_view off = "The automation \"Buffs\" starts this timer but is off \u2014 "
+                                   "this rule never runs. Turn that automation on, or choose "
+                                   "another timer.";
+  expect(says(app, off), "a timer whose starter is off says so");
+  // Three variables to choose from, so the sentence cannot be applied yet.
+  choose(app, "Then", "Set a variable");
+  expect(!says(app, off) && !says(app, "Another rule needs a look."),
+         "an unfinished sentence is not another rule");
+  Access::automation(app)->discard_pending();
+  app.refresh();
+  show_text_fields(app);
+  type(automation_control<Fl_Input>(app, "Rule id"), "renamed");
+  expect(says(app, off) && !says(app, "Another rule needs a look."),
+         "nor is a rule whose id is being typed");
+  Access::automation(app)->discard_pending();
+  Access::window(app).hide();
+}
+
 void automate_asks_about_waiting_text() {
   Fixture fixture;
   store_items(fixture);
@@ -744,6 +919,10 @@ void editor_automation_sentence_tests() {
   unchanged_sentence_keeps_every_byte();
   other_rules_keep_their_fields();
   preset_asks_for_its_key();
+  new_sentences_leave_other_automations_alone();
+  stopped_commands_keep_the_sentence();
+  refused_command_keeps_the_sentence();
+  warnings_name_the_right_rule();
   automate_asks_about_waiting_text();
   items_fill_in_their_part();
   new_timers_and_counters_need_no_id();

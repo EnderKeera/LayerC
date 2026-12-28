@@ -266,6 +266,7 @@ void LinuxAutomationEditor::Impl::show_typed_form() {
 
 void LinuxAutomationEditor::Impl::start_sentence(const SimpleForm &started,
                                                  std::string sentence_name, const int home) {
+  drop_pending();
   selection = {home, -1, -1};
   pending_base = {app.session.document().automation(), selection, std::move(sentence_name)};
   load_sentence(started);
@@ -329,31 +330,13 @@ bool LinuxAutomationEditor::Impl::show_wiring() {
   auto shown = draft();
   if (shown.refusal) shown.graph = app.session.document().automation();
   const auto warnings = automation_wiring(app.session.document().profile(), shown.graph);
-  const auto place = [](const WiringWarning &warning) {
-    return AutomationSelection{static_cast<int>(warning.automation), static_cast<int>(warning.rule),
-                               -1};
-  };
-  // A refused draft has no place in the graph, so no warning is its own.
-  const AutomationSelection here{shown.refusal ? -1 : shown.rule.automation, shown.rule.rule, -1};
-  std::string text;
+  const auto line = wiring_line(warnings, shown.rule, !shown.refusal);
+  const auto &text = line.text;
   wiring_target.reset();
-  for (const auto &warning : warnings) {
-    if (place(warning) != here) continue;
-    if (!text.empty()) text += '\n';
-    text += warning.text;
-    if (warning.binding && !wiring_target) wiring_target = {warning.binding, here};
-  }
-  if (text.empty()) {
-    std::vector<AutomationSelection> others;
-    for (const auto &warning : warnings)
-      if (std::ranges::find(others, place(warning)) == others.end())
-        others.push_back(place(warning));
-    if (!others.empty()) {
-      text = others.size() == 1U ? "Another rule needs a look."
-                                 : std::to_string(others.size()) + " other rules need a look.";
-      wiring_target = {std::nullopt, others.front()};
-    }
-  }
+  if (line.binding)
+    wiring_target = {line.binding, shown.rule};
+  else if (line.other_rule)
+    wiring_target = {std::nullopt, *line.other_rule};
   bool changed = set_line(*wiring_text, *wiring_mark, text);
   const char *label =
       wiring_target && wiring_target->binding ? "&Jump to binding" : "&Jump to rule";
@@ -371,6 +354,7 @@ void LinuxAutomationEditor::Impl::go_to_wiring() {
   const auto destination = *wiring_target;
   if (!destination.binding) {
     if (!settle_pending()) return;
+    if (adding()) drop_pending();
     selection = destination.rule;
     refresh();
     nodes->take_focus();
