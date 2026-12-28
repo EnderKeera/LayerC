@@ -141,8 +141,9 @@ for exact contracts.
 CI, release, and evidence-comment automation use GitHub-hosted runners:
 `windows-2022` for Windows builds, `ubuntu-24.04` for Linux build and Flatpak
 jobs, and `ubuntu-latest` for workflow lint, publishing, and automation.
-GitHub-hosted jobs normally have a 10-minute timeout. The Windows and Linux CI
-build jobs and the release `build` and `linux-deb` jobs allow 30 minutes;
+GitHub-hosted jobs normally have a 10-minute timeout. The Linux CI build jobs
+and the release `linux-deb` job allow 30 minutes; the Windows CI and release
+build jobs allow 45 minutes for a build without a compiler cache;
 `windows-analyze` and `linux-flatpak` allow 60 minutes for cold builds, SDK
 setup, and analysis recovery retries.
 Pull requests, including forks, receive both Windows and Linux CI checks. There

@@ -49,8 +49,9 @@ jobs:
 
   windows-msvc:
     runs-on: windows-2022
-    # Allow the shared build/test/benchmark/package pipeline to finish.
-    timeout-minutes: 30
+    # Allow the shared build/test/benchmark/package pipeline to finish without
+    # a compiler cache, as on the first run of a branch.
+    timeout-minutes: 45
     env:
       SCCACHE_GHA_ENABLED: "true"
     steps:

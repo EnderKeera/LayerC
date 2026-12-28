@@ -49,6 +49,8 @@ endif()
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
+# The project has no C++ modules. Scanning for them adds a build step per source.
+set(CMAKE_CXX_SCAN_FOR_MODULES OFF)
 
 function(layerc_enable_warnings target)
     if(MSVC)

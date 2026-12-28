@@ -125,6 +125,8 @@ if(WIN32 AND TARGET layerc_editor_fltk)
     layerc_add_test(layerc_windows_fltk_session_tests WIN32
         SOURCES tests/linux_editor_session_tests.cpp tests/linux_editor_session_calibration_tests.cpp ${editor_test_daemon}
         LINK layerc_editor_fltk_support TIMEOUT 60 LABELS required editor)
+    # About 107 s locally and over 120 s on a hosted runner; like the Linux
+    # suite below, the bound keeps about 3x headroom.
     layerc_add_test(layerc_windows_fltk_widget_tests WIN32
         SOURCES ${editor_widget_sources}
             tests/fltk_kit_layout_tests.cpp tests/fltk_kit_painter_tests.cpp tests/fltk_kit_check_tests.cpp
@@ -139,7 +141,7 @@ if(WIN32 AND TARGET layerc_editor_fltk)
             tests/linux_editor_review_tests.cpp tests/linux_editor_command_registry_tests.cpp
             tests/linux_editor_design_system_paint_tests.cpp tests/windows_fltk_widget_exclusions.cpp
             src/editor/fltk/calibration_preview.cpp ${editor_test_daemon}
-        LINK layerc_editor_fltk TIMEOUT 120 LABELS required editor)
+        LINK layerc_editor_fltk TIMEOUT 300 LABELS required editor)
     layerc_add_test(layerc_windows_fltk_autosave_tests WIN32
         SOURCES tests/linux_editor_autosave_tests.cpp tests/windows_fltk_save_recovery_tests.cpp
             ${editor_test_daemon}
