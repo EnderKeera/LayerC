@@ -398,6 +398,9 @@ std::optional<PackError> validate_import_choices(const ValidatedPack &pack,
                                                  const std::filesystem::path &profile_directory) {
   auto built = build_import_plan(pack, choices, profile_directory);
   if (const auto *error = std::get_if<PackError>(&built)) return *error;
+  const auto &plan = std::get<ImportPlan>(built);
+  const auto check = platform::check_profile_directory_capacity(profile_directory, plan.mutations);
+  if (check.failure) return PackError{platform::profile_write_error_text(*check.failure)};
   return std::nullopt;
 }
 

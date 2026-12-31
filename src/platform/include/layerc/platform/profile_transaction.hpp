@@ -78,6 +78,12 @@ struct ProfileFileMutation {
   bool must_be_absent{};
 };
 
+// Check the final top-level entry count, including newly created backups.
+// Preview can use this without acquiring the writer lock or creating directories.
+[[nodiscard]] ProfileWriteResult
+check_profile_directory_capacity(const std::filesystem::path &directory,
+                                 std::span<const ProfileFileMutation> mutations);
+
 // Resolves the roots governing transactions for a requested profile directory.
 // The contract differs by roots topology, not by call site: unified stores
 // accept an arbitrary profile directory and keep transaction state below it,
