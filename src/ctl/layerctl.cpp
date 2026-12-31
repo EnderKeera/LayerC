@@ -10,6 +10,7 @@
 #include "layerc/core/input_display.hpp"
 #include "layerc/core/json.hpp"
 #include "layerc/core/profile.hpp"
+#include "layerc/core/profile_modules.hpp"
 #include "layerc/core/utf8.hpp"
 #include "layerc/platform/durable_file.hpp"
 #include "layerc/platform/profile_store_linux.hpp"
@@ -226,6 +227,18 @@ void print_status_summary(const std::string_view response) {
   }
 }
 
+// A successful buffered write can still fail when stdio flushes at exit.
+int finish_output(const bool complete = true) {
+  if (std::fflush(stdout) == 0 && !std::ferror(stdout) && complete) return 0;
+  std::fputs("layerctl: writing standard output failed\n", stderr);
+  return 1;
+}
+
+int write_output(const std::string_view data, const bool newline = false) {
+  return finish_output(std::fwrite(data.data(), 1, data.size(), stdout) == data.size() &&
+                       (!newline || std::fputc('\n', stdout) != EOF));
+}
+
 int call_daemon(const platform::ControlCommand command, bool json_output) {
   std::string error;
   const auto response =
@@ -234,18 +247,14 @@ int call_daemon(const platform::ControlCommand command, bool json_output) {
     std::fprintf(stderr, "layerctl: %s\n", error.c_str());
     return 1;
   }
-  if (json_output) {
-    std::fwrite(response->data(), 1, response->size(), stdout);
-    std::fputc('\n', stdout);
-    return 0;
-  }
+  if (json_output) return write_output(*response, true);
   if (command == platform::ControlCommand::status) {
     print_status_summary(*response);
-    return 0;
+    return finish_output();
   }
   std::printf("layerctl: %s acknowledged\n",
               std::string(platform::control_command_name(command)).c_str());
-  return 0;
+  return finish_output();
 }
 
 int profile_command(int argc, char **argv) {
@@ -277,6 +286,13 @@ int profile_command(int argc, char **argv) {
     const auto scan = scan_or_die(roots);
     if (!scan.has_value()) return 1;
     const auto target = scan->path_for(roots.config_profiles, profile->id);
+    for (const auto &module : profile->modules) {
+      if (const auto *descriptor = layerc::core::find_module(module.kind))
+        std::fprintf(stderr,
+                     "layerctl: JSON import omits the %.*s module. Use a profile bundle to "
+                     "transfer modules.\n",
+                     static_cast<int>(descriptor->name.size()), descriptor->name.data());
+    }
     print_import_notices(*profile, nullptr);
     const auto written = platform::write_profile_bundle_create_only(target, *profile);
     if (const auto error = written.failure) {
@@ -300,8 +316,7 @@ int profile_command(int argc, char **argv) {
       std::fprintf(stderr, "layerctl: profile '%s' was not found\n", std::string{id}.c_str());
       return 1;
     }
-    std::fwrite(contents->data(), 1, contents->size(), stdout);
-    return 0;
+    return write_output(*contents);
   }
   usage();
 }
@@ -345,7 +360,7 @@ int bundle_command(int argc, char **argv) {
                    error != nullptr ? error->message.c_str() : "unknown");
       return 1;
     }
-    if (!platform::ensure_profile_store_roots(roots)) {
+    if (!dry_run && !platform::ensure_profile_store_roots(roots)) {
       std::fputs("layerctl: the profile store roots could not be created\n", stderr);
       return 1;
     }
@@ -432,8 +447,7 @@ int bundle_command(int argc, char **argv) {
     std::fputs("layerctl: the exported bundle was unreadable\n", stderr);
     return 1;
   }
-  std::fwrite(bytes->data(), 1, bytes->size(), stdout);
-  return 0;
+  return write_output(*bytes);
 }
 
 } // namespace
@@ -448,6 +462,7 @@ int main(int argc, char **argv) {
     if (argc == 3 && std::string_view{argv[2]} != "--json") usage();
     return call_daemon(platform::ControlCommand::status, argc == 3);
   }
+  if (command == "reload" || command == "stop") require_args(argc, 2);
   if (command == "reload") return call_daemon(platform::ControlCommand::reload, false);
   if (command == "stop") return call_daemon(platform::ControlCommand::stop, false);
   if (command == "profile" && argc >= 3) return profile_command(argc, argv);
