@@ -38,7 +38,7 @@
                 "fltk-config --ldstaticflags | tr ' ' '\\n' | grep -Fx -- -ldecor-0",
                 "fltk-config --ldstaticflags | tr ' ' '\\n' | grep -Fx -- -ldbus-1"
             ],
-            "cleanup": [ "/bin", "/include", "/lib", "/share" ],
+            "cleanup": [ "/bin", "/include", "/lib", "/lib64", "/share" ],
             "sources": [
                 {
                     "type": "archive",

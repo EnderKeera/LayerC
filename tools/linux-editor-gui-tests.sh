@@ -199,7 +199,8 @@ PY
   # identity before addressing a window that its failed owner may have closed.
   python3 "$here/linux-gui/startup_readiness.py" "$out/startup-resources.json" \
     "$editor_pid" "$editor_start" "$nonce"
-  xdotool windowmove "$editor" 20 20
+  # Leave room above the client for the Openbox title bar.
+  xdotool windowmove "$editor" 20 30
   printf '{"nonce":"%s","pid":%s,"startTime":"%s"}\n' "$nonce" "$editor_pid" "$editor_start" \
     > "$out/editor-identity.json"
 
@@ -486,7 +487,7 @@ for attempt in $(seq 10); do
   xauth -f "$XAUTHORITY" add "$DISPLAY" MIT-MAGIC-COOKIE-1 "$cookie" 2>/dev/null
   xvfb_name="xvfb-attempt-$attempt"
   owned_start "$xvfb_name" "$out/$xvfb_name.log" -- Xvfb "$DISPLAY" -auth "$XAUTHORITY" \
-    -screen 0 "$xvfb_screen" -nolisten tcp || { owned_release "$xvfb_name" || true; continue; }
+    -screen 0 "$xvfb_screen" -nolisten tcp -noreset || { owned_release "$xvfb_name" || true; continue; }
   xvfb_pid=$(owned_pid "$xvfb_name")
   attempt_numbers+=("$display_number")
   attempt_pids+=("$xvfb_pid")

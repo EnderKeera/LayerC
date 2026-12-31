@@ -75,7 +75,8 @@ companion_sidecar_path(const std::filesystem::path &profile_path);
 // Store filename for a new profile: lower-case ASCII letters and digits, one
 // dash for every other run, "profile" when nothing remains, plus ".json".
 // Profile ids never become path components directly.
-[[nodiscard]] std::filesystem::path profile_store_filename(std::string_view profile_id);
+[[nodiscard]] std::filesystem::path profile_store_filename(std::string_view profile_id,
+                                                           std::size_t suffix = 1);
 [[nodiscard]] std::optional<std::string> read_profile_file(const std::filesystem::path &path);
 
 inline constexpr std::size_t max_profile_directory_entries = 1024U;

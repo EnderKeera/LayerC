@@ -569,6 +569,9 @@ OperationOutcome EditorSession::delete_current() {
   const auto result = platform::commit_profile_transaction(
       platform::ProfileTransactionScope(directory_),
       [&](std::vector<platform::ProfileFileMutation> &mutations) {
+        if (document_.revision() &&
+            !platform::matches_profile_revision(path, *document_.revision()))
+          return platform::ProfileWriteResult{platform::ProfileWriteError::source_changed};
         return platform::plan_profile_deletion(path, mutations, recycle ? &copy : nullptr);
       });
   if (!result.ok()) {

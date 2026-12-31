@@ -12,6 +12,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <limits>
 #include <string>
 #include <string_view>
 
@@ -47,7 +48,8 @@ struct Options {
   }
   if (first == text.data() + text.size()) return false;
   const auto [tail, error] = std::from_chars(first, text.data() + text.size(), value, base);
-  return error == std::errc{} && tail == text.data() + text.size() && value != 0;
+  return error == std::errc{} && tail == text.data() + text.size() && value != 0 &&
+         value <= std::numeric_limits<std::uint32_t>::max();
 }
 
 [[nodiscard]] bool parse_number(const char *text, double &value) noexcept {
@@ -62,7 +64,7 @@ struct Options {
   if (argc < 3 || std::string_view{argv[1]} != "snapshot") usage();
   Options options;
   if (!parse_window(argv[2], options.window.opaque)) {
-    std::fputs("layercal: x11-window-id must be a nonzero decimal or hex XID\n", stderr);
+    std::fputs("layercal: x11-window-id must be a nonzero 32-bit decimal or hex XID\n", stderr);
     usage();
   }
 
@@ -137,8 +139,8 @@ template <typename Table, typename Enum>
   return Value(std::string(layerc::core::enum_wire_name(table, value).value_or(fallback)));
 }
 
-void write_metadata(const Options &options, const layerc::capture::CapturePoll &poll,
-                    const layerc::runtime::RuntimeResourceStats &resources) {
+[[nodiscard]] bool write_metadata(const Options &options, const layerc::capture::CapturePoll &poll,
+                                  const layerc::runtime::RuntimeResourceStats &resources) {
   const auto *frame = poll.result.frame.get();
   const std::uint32_t width = frame == nullptr ? 0U : frame->width;
   const std::uint32_t height = frame == nullptr ? 0U : frame->height;
@@ -173,7 +175,8 @@ void write_metadata(const Options &options, const layerc::capture::CapturePoll &
   std::string out;
   layerc::core::json::append_value(out, metadata);
   out += '\n';
-  (void)std::fwrite(out.data(), 1, out.size(), stdout);
+  return std::fwrite(out.data(), 1, out.size(), stdout) == out.size() && std::fflush(stdout) == 0 &&
+         !std::ferror(stdout);
 }
 
 } // namespace
@@ -193,7 +196,10 @@ int main(const int argc, char **argv) {
   const bool available =
       poll.result.availability == CaptureAvailability::available && poll.result.frame != nullptr;
   if (options.json) {
-    write_metadata(options, poll, session.resources());
+    if (!write_metadata(options, poll, session.resources())) {
+      std::fputs("layercal: writing snapshot metadata failed\n", stderr);
+      return 1;
+    }
     return available ? 0 : 1;
   }
   if (!available) {

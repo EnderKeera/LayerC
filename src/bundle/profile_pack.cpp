@@ -77,7 +77,7 @@ std::optional<PackError> read_profile_for_export(const std::filesystem::path &pa
   if (!snapshot.reserve_entry(base->size())) return PackError{detail::pack_limit_message()};
 
   PackProfile item;
-  item.suggested_filename = platform::path_to_utf8(path.filename()).value_or("profile.json");
+  item.suggested_filename = platform::path_to_utf8(path.filename()).value_or("");
   item.base_json = *base;
   item.profile = *profile;
   for (const auto &desc : kSidecars) {
@@ -200,6 +200,25 @@ detail::export_profile_pack_observed(const std::filesystem::path &destination,
   auto &profiles = snapshot.profiles;
   const auto &assets = snapshot.assets;
   std::ranges::sort(profiles, {}, [](const PackProfile &profile) { return profile.profile.id; });
+  // Older stores can contain device names or overlong components.
+  // Allocate suggestions in stable ID order and keep logical IDs unchanged.
+  std::set<std::string> names;
+  const auto reserve_name = [&](const std::string &name) {
+    const auto folded = core::try_casefold_utf8(name);
+    return folded && names.insert(*folded).second;
+  };
+  for (auto &profile : profiles) {
+    auto &name = profile.suggested_filename;
+    if (name.size() > 240 || !detail::safe_entry_path(name) || !reserve_name(name)) name.clear();
+  }
+  for (auto &profile : profiles) {
+    auto &name = profile.suggested_filename;
+    if (!name.empty()) continue;
+    for (std::size_t suffix = 1;; ++suffix) {
+      name = platform::profile_store_filename(profile.profile.id, suffix).string();
+      if (reserve_name(name)) break;
+    }
+  }
   std::vector<std::string> base_paths(profiles.size());
   SidecarPathLists sidecar_paths;
   for (auto &paths : sidecar_paths) paths.resize(profiles.size());

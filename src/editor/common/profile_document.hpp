@@ -60,6 +60,7 @@ struct ProfileBundle {
   // A legacy schema that needs the one-way upgrade confirmation.
   bool upgrade_needed{};
   bool items_upgrade_needed{};
+  std::optional<layerc::platform::ProfileRevision> revision{};
 };
 
 [[nodiscard]] ProfileBundle loaded_bundle(layerc::platform::ProfileBundleLoad loaded);
@@ -187,6 +188,8 @@ public:
   bool redo();
   void end_text_coalescing() { history_.end_text_coalescing(); }
 
+  [[nodiscard]] const auto &revision() const noexcept { return revision_; }
+
   // The document as a commit input (the caller syncs controls first).
   [[nodiscard]] ProfileBundle bundle() const {
     return {.profile = profile_,
@@ -196,7 +199,8 @@ public:
             .upgrade_needed =
                 ((legacy_base_schema_ || legacy_visual_schema_) && !upgrade_acknowledged_) ||
                 requires_items_upgrade(profile_),
-            .items_upgrade_needed = requires_items_upgrade(profile_)};
+            .items_upgrade_needed = requires_items_upgrade(profile_),
+            .revision = revision_};
   }
 
 private:
@@ -230,6 +234,7 @@ private:
   layerc::platform::ModuleSidecar<layerc::core::VisualProfile> visual_;
   layerc::platform::ModuleSidecar<layerc::core::AutomationProfile> automation_;
   std::filesystem::path path_;
+  std::optional<layerc::platform::ProfileRevision> revision_;
   bool legacy_base_schema_{};
   bool legacy_visual_schema_{};
   bool base_schema_below_items_{};

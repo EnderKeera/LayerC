@@ -703,6 +703,8 @@ struct PublishProgress {
   ProfileWriteError failure = ProfileWriteError::invalid_input;
   auto operations = prepare_ops(roots, mutations, failure);
   if (!operations.has_value()) return {failure};
+  const auto capacity = check_profile_directory_capacity(roots.config_profiles, mutations);
+  if (!capacity) return capacity;
 
   const auto transactions = transaction_root(roots);
   if (!file_guard_ensure_directory(transactions)) return {ProfileWriteError::io_failed};
@@ -733,6 +735,45 @@ struct PublishProgress {
 }
 
 } // namespace
+
+ProfileWriteResult
+check_profile_directory_capacity(const std::filesystem::path &directory,
+                                 std::span<const ProfileFileMutation> mutations) {
+  // A split store places sidecars outside this directory. In a unified
+  // store several nested writes may create just one new top-level entry.
+  std::set<std::filesystem::path> additions;
+  std::size_t removed{};
+  std::error_code error;
+  // On the first write to a unified store the persistent journal directory
+  // is also a new entry. The writer lock already exists by commit time.
+  const auto scope = profile_transaction_scope(directory);
+  if (!mutations.empty() && scope && scope->store == scope->config_profiles) {
+    const auto journal = transaction_root(*scope);
+    if (!std::filesystem::exists(journal, error)) additions.insert(journal);
+    if (error) return {ProfileWriteError::io_failed};
+  }
+  for (const auto &mutation : mutations) {
+    const auto relative = mutation.target.lexically_relative(directory);
+    if (relative.empty() || *relative.begin() == ".." || relative == ".") continue;
+    const auto top = directory / *relative.begin();
+    const bool exists = std::filesystem::exists(top, error);
+    if (error) return {ProfileWriteError::io_failed};
+    if (mutation.contents && !exists) additions.insert(top);
+    if (!mutation.contents && exists && !relative.has_parent_path()) ++removed;
+  }
+  if (additions.size() <= removed) return {};
+  std::size_t entries = additions.size() - removed;
+  if (std::filesystem::exists(directory, error)) {
+    std::filesystem::directory_iterator it(directory, error), end;
+    while (!error && it != end) {
+      if (++entries > max_profile_directory_entries) return {ProfileWriteError::resource_limit};
+      it.increment(error);
+    }
+  }
+  if (error) return {ProfileWriteError::io_failed};
+  if (entries > max_profile_directory_entries) return {ProfileWriteError::resource_limit};
+  return {};
+}
 
 std::optional<ProfileStoreRoots> ProfileTransactionScope::resolve() const {
   if (const auto *roots = std::get_if<ProfileStoreRoots>(&target_)) return *roots;

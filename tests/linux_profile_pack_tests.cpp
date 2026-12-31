@@ -49,6 +49,37 @@ layerc::core::VisualProfile visual_profile() {
 
 } // namespace
 
+void portable_pack_names() {
+  using namespace layerc;
+  const test::TempDirectory temp("layerc-pack-names");
+  const test::ScopedEnvironment config("XDG_CONFIG_HOME", temp.path() / "config");
+  const test::ScopedEnvironment data("XDG_DATA_HOME", temp.path() / "data");
+  if (!expect(config.applied() && data.applied(), "use a private store")) return;
+  const auto roots = platform::profile_store_roots();
+  const auto legacy = roots.config_profiles / "aux.json";
+  const auto portable = roots.config_profiles / "profile-aux.json";
+  auto first = profile();
+  first.id = "aux";
+  if (!expect(platform::ensure_profile_store_roots(roots) &&
+                  write_file(legacy, core::serialize_profile_json(first)) &&
+                  write_file(portable, core::serialize_profile_json(profile())),
+              "create a legacy device name and an existing portable name"))
+    return;
+  const std::array selection{legacy, portable};
+  const auto archive = temp.path() / "portable.layercprofile";
+  if (!expect(
+          std::holds_alternative<std::monostate>(bundle::export_profile_pack(archive, selection)),
+          "export a legacy profile without renaming the source"))
+    return;
+  const auto result = bundle::validate_profile_pack(archive);
+  const auto *pack = std::get_if<bundle::ValidatedPack>(&result);
+  expect(pack && pack->profiles.size() == 2 && pack->profiles[0].profile.id == "aux" &&
+             pack->profiles[0].suggested_filename == "profile-aux-2.json" &&
+             pack->profiles[1].suggested_filename == "profile-aux.json" &&
+             std::filesystem::exists(legacy),
+         "only the non-portable suggestion changes, keeping both profile identities");
+}
+
 void linux_profile_pack_contracts() {
   const layerc::test::TempDirectory temp("layerc-linux-pack");
   const auto &root = temp.path();
@@ -271,7 +302,8 @@ void linux_pack_item_color_roundtrip() {
 }
 
 int main() {
-  return layerc::test::run({{"linux_profile_pack_contracts", linux_profile_pack_contracts},
+  return layerc::test::run({{"portable_pack_names", portable_pack_names},
+                            {"linux_profile_pack_contracts", linux_profile_pack_contracts},
                             {"linux_pack_sidecar_recovery", linux_pack_sidecar_recovery},
                             {"linux_pack_item_color_roundtrip", linux_pack_item_color_roundtrip}});
 }

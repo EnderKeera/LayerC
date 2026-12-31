@@ -5,10 +5,36 @@
 
 #include <cstdint>
 #include <filesystem>
+#include <optional>
+#include <span>
+#include <string>
 #include <string_view>
 #include <variant>
+#include <vector>
 
 namespace layerc::platform {
+
+// Byte identity of the authored files, separate from editable values and undo.
+// A removed module's marker supersedes both retained copies.
+struct ProfileRevision {
+  struct Sidecar {
+    SidecarMarker marker{SidecarMarker::absent};
+    std::string primary;
+    std::string backup;
+    bool operator==(const Sidecar &) const = default;
+  };
+  std::string base;
+  std::vector<Sidecar> modules;
+  bool operator==(const ProfileRevision &) const = default;
+};
+
+// Compare under recovered writer ownership. Derive the next revision from
+// that same transaction's complete bundle plan before releasing ownership.
+[[nodiscard]] bool matches_profile_revision(const std::filesystem::path &path,
+                                            const ProfileRevision &expected);
+[[nodiscard]] ProfileRevision
+planned_profile_revision(const std::filesystem::path &path,
+                         std::span<const ProfileFileMutation> mutations);
 
 // A base profile plus its module sidecars, loaded through the same readers the
 // daemon uses. Legacy flags derive from the core schema constants so callers
@@ -19,6 +45,7 @@ struct ProfileBundleLoad {
   bool legacy_base_schema{};
   bool legacy_visual_schema{};
   bool base_schema_below_items{};
+  std::optional<ProfileRevision> revision{};
 };
 
 enum class ProfileBundleLoadError { unreadable, invalid_profile };

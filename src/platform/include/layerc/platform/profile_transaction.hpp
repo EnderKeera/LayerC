@@ -27,6 +27,7 @@ enum class ProfileWriteError {
   lock_busy,
   recovery_blocked,
   target_exists,
+  source_changed,
   io_failed,
   durability_unconfirmed,
   // The profile the data belongs to was deleted, replaced by another profile,
@@ -49,6 +50,8 @@ profile_write_error_text(const ProfileWriteError error) noexcept {
     return "profile recovery is blocked";
   case ProfileWriteError::target_exists:
     return "profile already exists";
+  case ProfileWriteError::source_changed:
+    return "profile changed or was removed on disk. Reopen it or save a copy";
   case ProfileWriteError::io_failed:
     return "profile store I/O failed";
   case ProfileWriteError::durability_unconfirmed:
@@ -74,6 +77,12 @@ struct ProfileFileMutation {
   // Checked while holding the transaction lock, before any staging begins.
   bool must_be_absent{};
 };
+
+// Check the final top-level entry count, including newly created backups.
+// Preview can use this without acquiring the writer lock or creating directories.
+[[nodiscard]] ProfileWriteResult
+check_profile_directory_capacity(const std::filesystem::path &directory,
+                                 std::span<const ProfileFileMutation> mutations);
 
 // Resolves the roots governing transactions for a requested profile directory.
 // The contract differs by roots topology, not by call site: unified stores

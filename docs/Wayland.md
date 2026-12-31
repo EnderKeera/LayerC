@@ -494,7 +494,7 @@ This is not a V2.7 support claim.
 | `evdev` | synthetic event streams and capability bitmaps | — |
 | `gjs` | `gjs -m` tests of the KWin script and the GNOME extension (glue under `dbus-run-session`), plus its datadir install | gjs (or `dbus-run-session` for the glue) is missing |
 
-The reusable gate is `tools/run-linux-tests.sh --wayland required` (combine
+The reusable gate is `bash tools/run-linux-tests.sh --wayland required` (combine
 with `--editor required --flatpak required` for editor/Flatpak coverage).
 `required` fails on missing registrations, labels, harness tools, transports or
 any skip; `auto` records unavailable coverage rather than claiming a pass.

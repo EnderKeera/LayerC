@@ -611,6 +611,21 @@ void enablement_policy_contracts() {
              document.profile() == document_before_invalid &&
              undo_depth(document) == invalid_undo_depth,
          "invalid stored profiles are distinct from unreadable ones and leave the document alone");
+  const auto stale = layerc::editor::commit_document(
+      reopened, *path, {}, [] { return true; }, layerc::platform::KeepModule{}, {},
+      [](ProfileBundle &bundle) { bundle.profile.enabled = !bundle.profile.enabled; });
+  auto latest = load(*path);
+  if (!expect(stale.write_error == layerc::platform::ProfileWriteError::source_changed &&
+                  reopened.dirty() && reopened.profile().name == "Unsaved again" && latest &&
+                  latest->profile == stored_replacement,
+              "a stale candidate cannot overwrite another editor's replacement"))
+    return;
+  reopened.open(*path, std::move(*latest));
+  expect(reopened
+             .edit_profile([](auto &candidate) { candidate.name = "Unsaved again"; },
+                           layerc::editor::DocumentChangeKind::immediate)
+             .accepted(),
+         "reapply the edit on top of the replacement");
   const auto enabled_before = layerc::editor::EditorProfileSnapshot{
       reopened.profile(), reopened.visual(), reopened.automation()};
   const auto depth_before = undo_depth(reopened);

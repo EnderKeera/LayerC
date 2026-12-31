@@ -134,6 +134,43 @@ void mutation_candidates_and_preservation() {
          "duplication never modifies or deletes the source");
 }
 
+void concurrent_profile_edits() {
+  Fixture fixture;
+  fixture.store(true);
+  editor::EditorSession first(fixture.directory), second(fixture.directory);
+  if (!expect(!first.open(0) && !second.open(0), "open one bundle in two editors")) return;
+  const auto confirm = [] { return true; };
+  expect(!first.edit([](auto &profile) { profile.name = "First"; }) &&
+             first.save(confirm).saved() && first.undo() && first.save(confirm).saved() &&
+             first.redo() && first.save(confirm).saved(),
+         "a writer keeps its latest disk revision across undo and redo");
+  const auto saved = layerc::test::read_file(fixture.path);
+  expect(second.save(confirm).commit.write_error == platform::ProfileWriteError::source_changed,
+         "even a clean stale save cannot replace the first editor's changes");
+  expect(!second.edit([](auto &profile) { profile.name = "Second"; }) &&
+             second.save(confirm, editor::SaveMode::autosave).commit.write_error ==
+                 platform::ProfileWriteError::source_changed &&
+             !second.delete_current().ok && second.has_unsaved_changes() &&
+             second.document().profile().name == "Second" &&
+             layerc::test::read_file(fixture.path) == saved,
+         "failed autosave and delete preserve both the draft and the newer file");
+  expect(!second.open_path(fixture.path) && second.document().profile().name == "First",
+         "reopening accepts the current revision");
+  const auto sidecar = platform::automation_sidecar_path(fixture.path);
+  const auto changed = layerc::test::read_file(sidecar).value_or("") + " ";
+  expect(layerc::test::write_file(sidecar, changed) &&
+             second.save(confirm).commit.write_error ==
+                 platform::ProfileWriteError::source_changed &&
+             layerc::test::read_file(sidecar) == changed,
+         "a change to a module alone invalidates the snapshot");
+  expect(!second.open_path(fixture.path) && second.save(confirm).saved() &&
+             std::filesystem::remove(fixture.path) &&
+             second.save(confirm).commit.write_error ==
+                 platform::ProfileWriteError::source_changed &&
+             !std::filesystem::exists(fixture.path),
+         "saving an open file cannot resurrect a deleted profile");
+}
+
 void save_and_delete_failures() {
   Fixture fixture;
   fixture.store(true);
@@ -155,12 +192,14 @@ void save_and_delete_failures() {
   expect(!session.open_path(fixture.path), "reopen the saved source");
   const auto automation_path = platform::automation_sidecar_path(fixture.path);
   const auto bad_backup = platform::recovery_backup_path(automation_path);
+  const auto backup = layerc::test::read_file(bad_backup);
   std::filesystem::remove(bad_backup);
   std::filesystem::create_directory(bad_backup);
   expect(!session.delete_current().ok && session.has_document() &&
              layerc::test::read_file(fixture.path) == original,
          "a deletion planning failure leaves the base and document intact");
   std::filesystem::remove(bad_backup);
+  if (backup) expect(layerc::test::write_file(bad_backup, *backup), "restore the original backup");
   expect(session.delete_current().ok && !session.has_document() &&
              !std::filesystem::exists(fixture.path),
          "confirmed deletion removes the saved base");
@@ -833,7 +872,8 @@ void change_listener_contracts() {
 LAYERC_TEST_MAIN(
     LAYERC_TEST_CASE(drafts_and_history), LAYERC_TEST_CASE(profile_rows_survive_rescan),
     LAYERC_TEST_CASE(mutation_candidates_and_preservation),
-    LAYERC_TEST_CASE(save_and_delete_failures), LAYERC_TEST_CASE(delete_takes_every_profile_file),
+    LAYERC_TEST_CASE(concurrent_profile_edits), LAYERC_TEST_CASE(save_and_delete_failures),
+    LAYERC_TEST_CASE(delete_takes_every_profile_file),
     LAYERC_TEST_CASE(failed_recycle_keeps_a_complete_copy),
     LAYERC_TEST_CASE(new_cooldown_defaults_and_keys), LAYERC_TEST_CASE(enablement_follows_the_file),
     LAYERC_TEST_CASE(enablement_and_invalid_modules), LAYERC_TEST_CASE(reviewed_import_export),

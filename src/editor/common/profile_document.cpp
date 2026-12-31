@@ -29,7 +29,8 @@ ProfileBundle loaded_bundle(layerc::platform::ProfileBundleLoad loaded) {
           .unreadable_module = blocked,
           .upgrade_needed =
               loaded.legacy_base_schema || loaded.legacy_visual_schema || items_upgrade,
-          .items_upgrade_needed = items_upgrade};
+          .items_upgrade_needed = items_upgrade,
+          .revision = std::move(loaded.revision)};
 }
 
 ModuleEditOutcome
@@ -376,6 +377,7 @@ ProfileDocument::remove_cooldown(const std::string_view id,
 // ---- F01 transitions ---------------------------------------------------------
 
 void ProfileDocument::open(std::filesystem::path path, layerc::platform::ProfileBundleLoad loaded) {
+  revision_ = std::move(loaded.revision);
   profile_ = std::move(loaded.profile);
   path_ = std::move(path);
   const auto &visual = loaded.modules.get<layerc::core::VisualModule>();
@@ -398,6 +400,7 @@ void ProfileDocument::start_draft(layerc::core::GameProfile profile, const Draft
                                   std::optional<layerc::core::AutomationProfile> automation) {
   profile_ = std::move(profile);
   path_.clear();
+  revision_.reset();
   legacy_base_schema_ = false;
   legacy_visual_schema_ = false;
   base_schema_below_items_ = false;
@@ -418,6 +421,7 @@ void ProfileDocument::close() { *this = ProfileDocument{}; }
 
 void ProfileDocument::accept_commit(std::filesystem::path path, ProfileBundle committed,
                                     const CommitRecord record) {
+  revision_ = std::move(committed.revision);
   const bool changed = committed.profile != profile_ || committed.visual != visual_.profile ||
                        committed.automation != automation_.profile;
   // A candidate commit is one undoable step; a plain save only rebases.

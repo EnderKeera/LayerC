@@ -69,11 +69,9 @@ BasicProfileDirectoryScan<Stored>::path_for(const std::filesystem::path &directo
     return std::ranges::any_of(base_paths,
                                [&](const auto &path) { return folded_name(path) == folded; });
   };
-  const auto slug = core::slugify(id, "profile");
-  auto name = std::filesystem::path(slug + ".json");
+  auto name = profile_store_filename(id);
   // base_paths is bounded by max_profile_directory_entries, so this ends.
-  for (std::size_t suffix = 2; taken(name); ++suffix)
-    name = std::filesystem::path(slug + "-" + std::to_string(suffix) + ".json");
+  for (std::size_t suffix = 2; taken(name); ++suffix) name = profile_store_filename(id, suffix);
   return directory / name;
 }
 

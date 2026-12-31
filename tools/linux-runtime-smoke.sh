@@ -39,6 +39,15 @@ run_program() {
   fi
 }
 run_ctl() { run_program layerctl "$@"; }
+expect_exit() {
+  local expected=$1 actual=0
+  shift
+  run_program "$@" 2>>"$artifact_dir/expected-errors.log" || actual=$?
+  if [[ $actual != "$expected" ]]; then
+    echo "error: $* exited $actual, expected $expected" >&2
+    return 1
+  fi
+}
 for program in layerd layerctl layercal; do
   installed_bin="$bin_dir/$program"
   [[ -z $flatpak_app ]] || installed_bin="$installed_location/files/bin/$program"
@@ -96,6 +105,19 @@ if [[ -n $profile_json ]]; then
   }
   run_program layerctl profile import-json <"$profile_json" \
     >"$artifact_dir/profile-import.log" 2>&1
+  profile_id=$(python3 -c 'import json, sys; print(json.load(sys.stdin)["id"])' <"$profile_json")
+  expect_exit 1 layerctl profile export-json "$profile_id" >/dev/full
+  expect_exit 1 layerctl bundle export "$profile_id" >/dev/full
+  if [[ -z $flatpak_app ]]; then
+    # A preview in an empty store must leave its XDG roots untouched.
+    run_ctl bundle export "$profile_id" >"$smoke_root/transfer.layercprofile"
+    XDG_CONFIG_HOME="$smoke_root/preview/config" XDG_DATA_HOME="$smoke_root/preview/data" \
+      run_ctl bundle import --dry-run <"$smoke_root/transfer.layercprofile"
+    if [[ -e $smoke_root/preview ]]; then
+      echo "error: bundle preview created a profile store" >&2
+      exit 1
+    fi
+  fi
 fi
 
 daemon=("$bin_dir/layerd")
@@ -131,6 +153,8 @@ if [[ $mode == x11 ]]; then
     echo "error: fixture did not report a decimal X11 window id" >&2
     exit 1
   }
+  expect_exit 2 layercal snapshot "$((window_id + 4294967296))" --json >/dev/null
+  expect_exit 1 layercal snapshot "$window_id" --json >/dev/full
   for quality in low balanced; do
     run_program layercal snapshot "$window_id" --quality "$quality" \
       >"$artifact_dir/capture-$quality.ppm" \
@@ -163,10 +187,16 @@ for quality in ("low", "balanced"):
 PY
 fi
 
+# Stray arguments must never reach the running daemon.
+expect_exit 2 layerctl reload --help
+expect_exit 2 layerctl stop --help
+expect_exit 1 layerctl status --json >/dev/full
 run_program layerctl status --json >"$artifact_dir/status-after.json"
 layerc_daemon_stop run_ctl
 
-if find "$XDG_RUNTIME_DIR" -type s -print -quit | grep -q .; then
+# Flatpak may still be retiring unrelated D-Bus proxy sockets.
+control_socket=$(find "$XDG_RUNTIME_DIR" -type s -path '*/layerc/control.sock' -print -quit)
+if [[ -n $control_socket ]]; then
   echo "error: daemon left a control socket after clean shutdown" >&2
   exit 1
 fi

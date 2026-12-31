@@ -502,6 +502,42 @@ void test_profile_store_filename_policy() {
              profile_store_filename("../etc/passwd") == "etc-passwd.json" &&
              profile_store_filename("--") == "profile.json",
          "profile ids map to one flat, sanitized store filename");
+  expect(profile_store_filename("AuX") == "profile-aux.json" &&
+             profile_store_filename("COM1", 2) == "profile-com1-2.json" &&
+             profile_store_filename("lpt9") == "profile-lpt9.json" &&
+             profile_store_filename("com10") == "com10.json",
+         "flat names avoid reserved device basenames on other platforms");
+  const std::string prefix(300, 'a');
+  expect(profile_store_filename(prefix, 1024).string().size() <= 240 &&
+             profile_store_filename(prefix) != profile_store_filename(prefix + "x"),
+         "long ids keep distinct bounded filenames with room for collision suffixes");
+}
+
+void test_directory_capacity() {
+  using namespace layerc::platform;
+  const layerc::test::TempDirectory temporary("layerc-store-limit");
+  const auto roots = roots_under(temporary.path());
+  if (!expect(ensure_profile_store_roots(roots), "create the bounded store")) return;
+  const auto &directory = roots.config_profiles;
+  for (std::size_t i = 1; i < max_profile_directory_entries; ++i)
+    if (!expect(write_file(directory / std::to_string(i), ""), "fill the store")) return;
+  const auto path = directory / "last.json";
+  const ProfileFileMutation create{path, owned_bytes("first")};
+  expect(commit_profile_transaction(roots, std::span(&create, 1)).ok(),
+         "the final available entry is usable");
+  const std::array replace{ProfileFileMutation{path, owned_bytes("second")},
+                           ProfileFileMutation{recovery_backup_path(path), owned_bytes("first")}};
+  expect(check_profile_directory_capacity(directory, replace).failure ==
+                 ProfileWriteError::resource_limit &&
+             commit_profile_transaction(roots, replace).failure ==
+                 ProfileWriteError::resource_limit &&
+             layerc::test::read_file(path) == "first" &&
+             !std::filesystem::exists(recovery_backup_path(path)),
+         "preview and commit reject a new backup beyond the scan limit before publishing");
+  const std::array swap{ProfileFileMutation{directory / "1", std::nullopt}, replace[0], replace[1]};
+  expect(commit_profile_transaction(roots, swap).ok() &&
+             commit_profile_transaction(roots, replace).ok(),
+         "a removal makes space and overwriting an existing backup uses no extra entry");
 }
 
 void test_profile_path_avoids_sanitized_collisions() {
@@ -529,6 +565,7 @@ void test_visual_asset_load_contract() {
 int main() {
   return layerc::test::run({
       {"test_visual_asset_load_contract", test_visual_asset_load_contract},
+      {"test_directory_capacity", test_directory_capacity},
       {"test_profile_store_filename_policy", test_profile_store_filename_policy},
       {"test_xdg_roots_and_permissions", test_xdg_roots_and_permissions},
       {"test_bounded_file_read_statuses", test_bounded_file_read_statuses},

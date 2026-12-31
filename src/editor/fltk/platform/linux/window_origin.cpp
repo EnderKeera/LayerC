@@ -81,6 +81,15 @@ std::optional<WindowFrame> published_frame(Fl_Window &window) {
 
 } // namespace
 
+bool window_awaiting_map(Fl_Window &window) {
+  auto *display = fl_x11_display();
+  if (!display) return false;
+  const auto xid = fl_x11_xid(&window);
+  XWindowAttributes attributes{};
+  return xid && XGetWindowAttributes(display, xid, &attributes) &&
+         attributes.map_state == IsUnmapped;
+}
+
 WindowFrame window_frame(Fl_Window &window) {
   const auto published = published_frame(window);
   return published ? *published : decorated_frame(window);

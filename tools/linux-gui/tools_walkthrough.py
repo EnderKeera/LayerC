@@ -158,6 +158,9 @@ class ToolsWalk:
             ),
             "Open profiles folder showed no outcome with the path",
         )
+        # Opening the folder can give the file manager keyboard focus.
+        self.capture("after-file-manager")
+        self.focus("LayerE", "return-from-file-manager")
         before = self.store()
         original = self.profile()[0]["json"]
         self.key("ctrl+shift+s", "save-as-opened")

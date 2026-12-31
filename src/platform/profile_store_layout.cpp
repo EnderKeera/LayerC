@@ -100,8 +100,19 @@ std::filesystem::path companion_sidecar_path(const std::filesystem::path &profil
   return module_sidecar_path(profile_path, core::CompanionModule::descriptor);
 }
 
-std::filesystem::path profile_store_filename(const std::string_view profile_id) {
-  return std::filesystem::path(core::slugify(profile_id, "profile") + ".json");
+std::filesystem::path profile_store_filename(const std::string_view profile_id,
+                                             const std::size_t suffix) {
+  auto stem = core::slugify(profile_id, "profile");
+  // A store basename must also survive transfer to Windows. Leave room
+  // for a numeric collision suffix, the extension and unified sidecars.
+  if (stem == "con" || stem == "prn" || stem == "aux" || stem == "nul" ||
+      (stem.size() == 4 && (stem.starts_with("com") || stem.starts_with("lpt")) &&
+       stem.back() >= '1' && stem.back() <= '9'))
+    stem.insert(0, "profile-");
+  if (stem.size() > 200)
+    stem = stem.substr(0, 183) + "-" + core::sha256(core::text_bytes(profile_id)).substr(0, 16);
+  if (suffix > 1) stem += "-" + std::to_string(suffix);
+  return std::filesystem::path(stem + ".json");
 }
 
 std::string canonical_profile_key(const std::filesystem::path &path) {
