@@ -553,6 +553,10 @@ PY
     --state-dir="$flatpak_root/state" \
     --repo="$flatpak_repo" "$flatpak_build" "$manifest"
   run_logged flatpak-notices assert_notices "$flatpak_build/files"
+  if [[ -n $(find "$flatpak_build/files" -type f -name 'libfltk*.a' -print -quit) ]]; then
+    echo "error: Flatpak contains FLTK build archives" >&2
+    exit 1
+  fi
   run_logged flatpak-add-remote flatpak --user remote-add \
     --if-not-exists --no-gpg-verify layerc-automation "file://$flatpak_repo"
   run_logged flatpak-install flatpak --user install \
