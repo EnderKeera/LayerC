@@ -21,6 +21,9 @@ struct WindowFrame {
   return {.left = side, .right = across - side, .top = top, .bottom = down - top};
 }
 
+// An X11 window can be shown in FLTK before its manager places and frames it.
+[[nodiscard]] bool window_awaiting_map(Fl_Window &window);
+
 // Holds right after a resize too, where the desktop says how large its frame is.
 [[nodiscard]] WindowFrame window_frame(Fl_Window &window);
 

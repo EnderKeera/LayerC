@@ -473,6 +473,9 @@ void EditorWindow::check_viewport(void *data) {
     win.fitted_screen_ = -1;
     return;
   }
+  // A pre-map idle check would cache the bare client size for the whole
+  // screen. MapNotify wakes FLTK for another check with the frame in place.
+  if (win.fitted_screen_ < 0 && window_awaiting_map(win)) return;
   const int screen = win.screen_num();
   const float scale = Fl::screen_scale(screen);
   if (screen != win.unit_screen_) {

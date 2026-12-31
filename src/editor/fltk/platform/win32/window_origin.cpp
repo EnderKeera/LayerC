@@ -24,6 +24,8 @@ std::optional<std::pair<int, int>> window_screen_origin(Fl_Window &window) {
 
 namespace layerc::editor {
 
+bool window_awaiting_map(Fl_Window &) { return false; }
+
 WindowFrame window_frame(Fl_Window &window) { return decorated_frame(window); }
 
 } // namespace layerc::editor
