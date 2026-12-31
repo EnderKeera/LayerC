@@ -5,7 +5,12 @@
 
 # Local-only historical plans, one-off handoffs, and scratch files
 *.env
+.env.local
+.env.*.local
+.env.production
+.envrc
 .env.example
+.venv/
 /.pi/
 /.codegraph/
 /review/
@@ -25,6 +30,13 @@
 CMakeUserPresets.json
 compile_commands.json
 __pycache__/
+*.pyc
+.coverage
+.coverage.*
+*.profraw
+*.profdata
+*.flatpak
+*.layercprofile
 *.zip
 /_CPack_Packages/
 /*.exe

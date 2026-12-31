@@ -14,10 +14,11 @@ The version-tag workflow attaches the `.deb` and Flatpak bundle that its own
 container and Flatpak gates built, installed and smoke tested (automated
 evidence only); see
 [Release packages](#release-packages). The [2026-10-21 source-bound local qualification](LinuxEditorPlan.md#rendered-audit-repairs-and-current-local-qualification-2026-10-21) covers the repaired calibration layout and faithful explicit-black appearance, directly inspected rendered states, active-operation peaks, selected validator-derived boundary/exhaustion envelope, fresh empty and representative idle, 100-cycle drift and the original 32-case walkthrough, plus fresh Windows/Linux and native-package/Flatpak gates. It binds the complete source snapshot and the final documentation-only delta; the rejected earlier rendered verdict and older measurements remain historical, not current qualification. The original 32-case count omitted a required controlled-target group and did not close the full walkthrough contract. Its [fresh 36-case successor](LinuxEditorPlan.md#required-overlay-walkthrough-audit-repair-2026-10-21) passes mandatory overlay focus/resize, actual click-through and cleanup in the owned Xvfb/Openbox session; it does not establish physical-desktop coverage.
-The physical GNOME Xorg/KDE X11 evidence below is also **pending**: it has not been archived. `ci.yml` is
-configured to verify headless, Xvfb, installed-native, package and Flatpak
-runtime behavior. Release tags require a green `ci.yml` run; CI is
-not a substitute for the hardware checklist. The
+The [current walkthrough](../tools/linux-gui/cases.py) has 39 cases, including
+three overlay item cases added after that run. Physical GNOME Xorg/KDE X11
+evidence is **pending**. Before tagging, check that `ci.yml` passed on the
+release commit. This is a maintainer check. The release workflow runs its own
+build and packaging jobs. The
 [Linux editor resource targets](#linux-editor-resource-targets) are
 implementation contracts, not release acceptance claims.
 
@@ -802,7 +803,7 @@ disposable workers and performs the following:
   `required` fails instead. `LAYERC_RELEASE_EVIDENCE=1` requires the Flatpak,
   editor and package stages and a clean source tree before and after the gate.
 
-`tools/ci-linux.sh <image> [evidence-directory] [options...]` runs the same
+`bash tools/ci-linux.sh <image> [evidence-directory] [options...]` runs the same
 gate in a read-only source mount, passing the options to the gate. The
 container is the disposable root: `tools/linux-gate-in-root.sh` installs
 `tools/linux-deps.txt` and, unless `--editor off`, the editor packages, then
@@ -854,17 +855,30 @@ overrides, the opt-in evdev input source (`layerd --input=evdev` or
 `LAYERC_INPUT=evdev`), and the in-development Wayland seam are described in
 [`Wayland.md`](Wayland.md#seam); detection is not a native Wayland support claim.
 
-Imports read stdin and publish transactionally; a rejected profile names the
-failing JSON field. The store file name is the sanitized id; an id whose
-sanitized name is already taken by another profile gets a `-2`, `-3`, ...
-suffix instead of colliding. Exports write only payload bytes to stdout
-(diagnostics go to stderr). Bundle import replaces colliding
-profiles by default and prints each decision; `--keep-existing` skips
-collisions instead (an all-skipped import succeeds without a transaction), and
-`--dry-run` prints the plan without writing. A bundle export waits up to two
-seconds for a running save, then fails with the reason; it also fails when the
-finished bundle could not be imported again, for example because a template
-image is damaged.
+Imports read stdin and publish transactionally. Exports write the payload to
+stdout and send diagnostics to stderr. Check the exit status before using an
+export. A full destination can leave a partial file.
+
+- `profile export-json` reads the base file. `profile import-json` creates a
+  base profile and warns about omitted module declarations. Use `bundle export`
+  and `bundle import` to transfer visual, automation and companion modules.
+- Bundle import replaces collisions by default and prints each decision.
+  `--keep-existing` skips collisions. An all-skipped import needs no transaction.
+  `--dry-run` stages the input temporarily and validates the plan without
+  creating the destination store or changing its permissions.
+- A bundle export waits up to two seconds for a running save. It also checks
+  that the finished bundle can be imported, including its template images.
+
+New store filenames use a sanitized ID with a numeric suffix for collisions.
+Reserved device names and very long IDs get portable filenames. The logical ID
+stays the same. The profile directory scan allows 1,024 entries, including
+backups and unrelated files. A write that would exceed this limit fails before
+publication. Move unrelated files out of the profile directory to free space.
+
+If another editor changes the base file or a module, or removes the profile,
+a stale save, autosave or delete fails. Use **Save As** to keep your edits in
+a separate profile, or reopen the stored version to work from the latest data.
+
 Journal backups and directory ancestors are flushed before publication. If a
 publication or commit-marker directory flush remains unconfirmed, the operation
 reports failure and retains recovery evidence for the next recovery attempt.
@@ -872,8 +886,9 @@ Removed module sidecars retain their bytes behind an authoritative tombstone;
 cleanup never deletes sidecars after releasing writer ownership.
 Unparseable transaction journals are quarantined as `<name>.corrupt-<n>` for
 operator inspection rather than deleted.
-Import/export/reload commands work offline; after an import a running daemon
-is notified when its socket exists. One daemon per socket — a live daemon
+Imports and exports work offline. Imports notify a running daemon when its
+socket exists. Explicit `layerctl reload` and `layerctl stop` require a running
+daemon and accept no additional arguments. One daemon per socket — a live daemon
 refuses a second bind. Both socket endpoints authenticate the peer's effective
 UID; clients reject a reachable foreign-UID listener before sending a request.
 A control command or reload notification succeeds only after accepting a valid,

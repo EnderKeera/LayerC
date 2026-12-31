@@ -25,7 +25,7 @@ published release.
 | Xbox Game Bar companion (V2.4) | Host, App Service, widgets, transport, and persistence implemented | Manual matrix, certification, and production signing remain; see [`docs/GameBarCompanion.audit.md`](docs/GameBarCompanion.audit.md) |
 | Linux portable runtime (V2.6.0) | Headless daemon, control CLI, XDG store, bundles, and packaging implemented | Container CI covers automated behavior |
 | Linux X11 input/overlay/capture (V2.6.1–V2.6.2) | Implemented with XI2, Shape, RandR, Composite, Damage, and XFixes | Physical GNOME Xorg/KDE X11 native and Flatpak evidence is pending; see [`docs/Linux.md`](docs/Linux.md) |
-| Linux editor (v2.6c feature set; package version `2.8.0`) | FLTK X11 `layere` with the first-release feature set, AT-SPI accessibility, automation editing, visual calibration, autosave and leased live drafts, runtime diagnostics, device capture, appearance, detected tasks and live placement; X11 limits in [`docs/Linux.md`](docs/Linux.md#x11-editor-v26c) | Native `.deb` and Flatpak installed-editor gates and source-bound local rendered/resource/regression qualification pass; [36/36 required walkthrough cases](docs/LinuxEditorPlan.md#required-overlay-walkthrough-audit-repair-2026-10-21) include controlled-target focus/resize, actual click-through and cleanup; [evidence and scope](docs/LinuxEditorPlan.md#rendered-audit-repairs-and-current-local-qualification-2026-10-21); the release workflow publishes the gate-built `.deb` and Flatpak; physical evidence pending |
+| Linux editor (v2.6c feature set; package version `2.8.0`) | FLTK X11 `layere` with the first-release feature set, AT-SPI accessibility, automation editing, visual calibration, autosave and leased live drafts, runtime diagnostics, device capture, appearance, detected tasks and live placement; X11 limits in [`docs/Linux.md`](docs/Linux.md#x11-editor-v26c) | Native `.deb` and Flatpak installed-editor gates and source-bound local rendered/resource/regression qualification pass; [36/36 cases in the October 2026 walkthrough](docs/LinuxEditorPlan.md#required-overlay-walkthrough-audit-repair-2026-10-21) include controlled-target focus/resize, actual click-through and cleanup. The [current walkthrough](tools/linux-gui/cases.py) has 39 cases. See [evidence and scope](docs/LinuxEditorPlan.md#rendered-audit-repairs-and-current-local-qualification-2026-10-21); the release workflow publishes the gate-built `.deb` and Flatpak; physical evidence pending |
 | Typed overlay items (V2.7) | Cooldown, timer, counter, and indicator items in the shared core, the editor, Win32/X11 overlays, Wayland/GNOME frames, and Game Bar slots | Shared presentation in release packages; no expanded desktop/hardware support claim |
 | Wayland (V2.7 preview) | Native providers, explicit XWayland degradation, opt-in passive evdev, portal capture and GNOME extension implemented as a preview; the editor runs on XWayland by default, with opt-in native windows | Automated headless sway and private-bus fixtures only; no support claim or physical KWin/GNOME evidence; see [`docs/Wayland.md`](docs/Wayland.md) |
 | Gamescope | Not supported | Out of scope |
@@ -47,7 +47,7 @@ remain open.
 ## Non-negotiable guarantees
 
 - **Passive input only:** LayerC reads input events; it never blocks or
-  synthesizes them. XTest is linked only into a Linux test binary. The only
+  synthesizes them. Only Linux test binaries link XTest. The only
   exceptions are two Windows editor modes that you start yourself. **Pick
   window** captures the mouse until your next left click picks the window
   under it; Esc or any other key except a modifier, a capture loss or the
@@ -127,8 +127,12 @@ cmake -S . -B build-linux -G Ninja -DCMAKE_BUILD_TYPE=Debug
 cmake --build build-linux --parallel
 ctest --test-dir build-linux --output-on-failure
 
-./build-linux/layerd                 # foreground daemon
-./build-linux/layerctl status --json # control/status CLI
+# Terminal 1, leave the daemon running in the foreground
+./build-linux/layerd
+
+# Terminal 2, from the same checkout
+./build-linux/layerctl status --json
+./build-linux/layerctl stop
 ```
 
 Debian/Ubuntu dependency names, Xvfb tests, installation, systemd, Flatpak,
