@@ -111,9 +111,13 @@ class Walk(
         return self.act("key", label, combo=combo)
 
     def window(self, prefix):
-        for window in self.shot["windows"]:
-            if window["name"].startswith(prefix):
-                return window
+        # The accessibility tree can report a new dialog before X11 maps it.
+        for attempt in range(3):
+            if attempt:
+                self.capture("recheck-window")
+            for window in self.shot["windows"]:
+                if window["name"].startswith(prefix):
+                    return window
         raise Failure(f"window not visible: {prefix}")
 
     def focus(self, prefix, label):

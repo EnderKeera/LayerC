@@ -221,7 +221,9 @@ void native_components_keep_window_geometry_and_actions() {
   const auto action =
       harness.ask(harness.embed_name(), *button, "org.a11y.atspi.Action", "DoAction",
                   [](sd_bus_message *call) { return sd_bus_message_append(call, "i", 0); });
-  expect(parse_bool(action.reply) == true && calls == 1,
+  // DoAction acknowledges the request before FLTK dispatches the callback.
+  expect(parse_bool(action.reply) == true, "Apply accepts the activation request");
+  expect(harness.spin_until([&] { return calls == 1; }, ms(2000)),
          "a client can activate Apply once without global coordinates");
 }
 

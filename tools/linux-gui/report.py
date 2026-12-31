@@ -217,7 +217,18 @@ def check_cycles(out, failures):
     if not isinstance(report, dict):
         failures.append("cycle run produced no report")
         return None
-    drift = number(report, "driftBytes", failures, "cycles") if "driftBytes" in report else None
+    baseline = report.get("baselineUssBytes")
+    final = report.get("finalUssBytes")
+    drift = report.get("driftBytes")
+    # A release of memory is a valid negative delta. Verify the signed value
+    # against both measurements before applying the upper bound.
+    if (
+        not all(type(value) is int and 0 <= value < 2**63 for value in (baseline, final))
+        or type(drift) is not int
+        or drift != final - baseline
+    ):
+        failures.append("cycles: inconsistent or missing USS measurements")
+        drift = None
     if report.get("cycles") != CYCLE_COUNT:
         failures.append(f"only {report.get('cycles')} of {CYCLE_COUNT} cycles completed")
     if drift is None or drift > CYCLE_DRIFT or report.get("continuingUpwardTrend") is not False:

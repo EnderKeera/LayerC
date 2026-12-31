@@ -10,6 +10,7 @@ TOOLS = Path(__file__).parents[1] / "linux-gui"
 REPORT = TOOLS / "report.py"
 sys.path.insert(0, str(TOOLS))
 from cases import EXPECTED  # noqa: E402
+from report import CYCLE_COUNT, CYCLE_DRIFT, check_cycles  # noqa: E402
 from editor_resources import ADVANCED_VIEWS  # noqa: E402
 
 MIB = 1024 * 1024
@@ -42,6 +43,33 @@ class LinuxGuiReportTests(unittest.TestCase):
         for view in ADVANCED_VIEWS:
             self.write(f"automation-{view}-resources.json", self.advanced_resources())
         self.cases([(name, "pass") for name in EXPECTED])
+
+    def test_signed_cycle_drift(self) -> None:
+        for delta, reported, valid in (
+            (-94208, -94208, True),
+            (0, 0, True),
+            (CYCLE_DRIFT, CYCLE_DRIFT, True),
+            (CYCLE_DRIFT + 1, CYCLE_DRIFT + 1, False),
+            (CYCLE_DRIFT + 1, -1, False),
+            (0, False, False),
+            (0, None, False),
+            (-8 * MIB, -8 * MIB, False),
+        ):
+            with self.subTest(delta=delta, reported=reported):
+                self.write(
+                    "cycles.json",
+                    {
+                        "cycles": CYCLE_COUNT,
+                        "baselineUssBytes": 7 * MIB,
+                        "finalUssBytes": 7 * MIB + delta,
+                        "driftBytes": reported,
+                        "continuingUpwardTrend": False,
+                        "passed": True,
+                    },
+                )
+                failures: list[str] = []
+                check_cycles(self.out, failures)
+                self.assertEqual(not failures, valid, failures)
 
     def tearDown(self) -> None:
         self.directory.cleanup()
