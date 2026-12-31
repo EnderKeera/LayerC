@@ -27,6 +27,7 @@ enum class ProfileWriteError {
   lock_busy,
   recovery_blocked,
   target_exists,
+  source_changed,
   io_failed,
   durability_unconfirmed,
   // The profile the data belongs to was deleted, replaced by another profile,
@@ -49,6 +50,8 @@ profile_write_error_text(const ProfileWriteError error) noexcept {
     return "profile recovery is blocked";
   case ProfileWriteError::target_exists:
     return "profile already exists";
+  case ProfileWriteError::source_changed:
+    return "profile changed or was removed on disk. Reopen it or save a copy";
   case ProfileWriteError::io_failed:
     return "profile store I/O failed";
   case ProfileWriteError::durability_unconfirmed:

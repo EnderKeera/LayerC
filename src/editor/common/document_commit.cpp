@@ -27,15 +27,21 @@ commit_profile_bundle(const std::filesystem::path &path, ProfileBundle &bundle,
   if (bundle.upgrade_needed && (!options.prompt_upgrade || !confirm_upgrade || !confirm_upgrade()))
     return {CommitResult::upgrade_declined, std::nullopt};
   namespace platform = layerc::platform;
+  platform::ProfileRevision next;
   const auto planner = [&](std::vector<platform::ProfileFileMutation> &mutations) {
+    if (!options.create_only && bundle.revision &&
+        !platform::matches_profile_revision(path, *bundle.revision))
+      return platform::ProfileWriteResult{platform::ProfileWriteError::source_changed};
     if (additional_mutations) {
       const auto extra = additional_mutations(mutations);
       if (!extra) return extra;
     }
-    return platform::plan_profile_bundle_mutations(
+    const auto result = platform::plan_profile_bundle_mutations(
         path, bundle.profile,
         platform::ProfileModuleIntents{bundle.visual, bundle.automation, companion},
         options.create_only, mutations);
+    if (result) next = platform::planned_profile_revision(path, mutations);
+    return result;
   };
   const auto write = path.empty()
                          ? platform::ProfileWriteResult{platform::ProfileWriteError::invalid_input}
@@ -43,6 +49,7 @@ commit_profile_bundle(const std::filesystem::path &path, ProfileBundle &bundle,
                                platform::ProfileTransactionScope(path.parent_path()),
                                platform::ProfileMutationPlan(planner));
   if (!write) return {CommitResult::write_failed, write.failure};
+  bundle.revision = std::move(next);
   return {};
 }
 
