@@ -212,9 +212,13 @@ struct TasksWindow::Content final : Fl_Group, kit::DialogContent {
         button.deactivate();
       accessibility::describe_with_tooltip(button, reason.empty() ? hint : reason);
     };
+    const bool detach_focused = Fl::focus() == detach_;
     apply(*attach_, attach, attach_hint);
     apply(*detach_, detach, "Lets the profile find its own windows again.");
-    const std::string text = attach.empty() ? attach_hint : attach;
+    // Detach goes with its attachment; the keyboard must not go with it.
+    if (detach_focused && !detach.empty()) list_->take_focus();
+    std::string text = attach.empty() ? attach_hint : attach;
+    if (!detach.empty() && detach != attach) text += " " + detach;
     if (text == attach_text_) return false;
     attach_text_ = text;
     literal_label(*attach_note_, text);
@@ -392,6 +396,10 @@ void TasksWindow::set_message(const std::string &text) {
   refit_frame();
 }
 
+void TasksWindow::replace_message(const std::string &old, const std::string &text) {
+  if (shown() && content_->status_text() == review_text(old)) set_message(text);
+}
+
 void TasksWindow::selection_error(const std::string &text) {
   const int row = list_ ? list_->value() : 0;
   set_status(text, true);
@@ -504,8 +512,10 @@ void TasksWindow::follow_folder(const bool opening) {
 
 void TasksWindow::update_attach() {
   const auto profile = actions_.attach_reason ? actions_.attach_reason() : std::string{};
+  const auto detach =
+      profile.empty() && actions_.detach_reason ? actions_.detach_reason() : profile;
   const auto *task = selected();
-  if (content_->set_attach(profile.empty() && task ? attach_task_reason(*task) : profile, profile))
+  if (content_->set_attach(profile.empty() && task ? attach_task_reason(*task) : profile, detach))
     refit_frame();
 }
 

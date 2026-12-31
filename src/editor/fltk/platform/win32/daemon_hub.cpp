@@ -282,6 +282,7 @@ void handle_replied_status(const std::shared_ptr<DaemonHub::State> &state,
   } else {
     status.version = diagnostics->package_version;
     status.sessions = diagnostics->sessions.size();
+    status.attachments = diagnostics->attachments;
     for (const auto &service : diagnostics->services) {
       CapabilityLine capability;
       capability.name = std::string(layerc::runtime::capability_name(service.capability));

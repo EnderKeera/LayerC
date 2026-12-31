@@ -140,6 +140,7 @@ DaemonStatus query_daemon_status() {
   }
   status.version = diagnostics->package_version;
   status.sessions = diagnostics->sessions.size();
+  status.attachments = diagnostics->attachments;
   if (diagnostics->linux_extension) {
     const auto &x11 = diagnostics->linux_extension->x11;
     status.x11_connected = x11.connected;

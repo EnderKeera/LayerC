@@ -6,6 +6,7 @@
 #include "kit/field_error.hpp"
 #include "task_list.hpp"
 #include "tasks_window.hpp"
+#include "layerc/platform/profile_store.hpp"
 
 #include <algorithm>
 #include <array>
@@ -586,6 +587,144 @@ void attach_uses_the_saved_profile() {
   tasks->hide();
   Access::window(app).hide();
 }
+
+// LayerD's status with these profiles attached, as the editor reads it.
+editor::DaemonStatus running_with(std::vector<std::string> keys) {
+  editor::DaemonStatus status;
+  status.running = true;
+  status.version = "test";
+  status.visual_recognition = "Visual recognition: inactive"; // a connected LayerD reports it
+  auto &attachments = status.attachments.emplace();
+  for (auto &key : keys)
+    attachments.push_back({.profile_id = "game", .source_key = std::move(key), .window = 1});
+  return status;
+}
+
+editor::DaemonStatus layerd_absent() {
+  editor::DaemonStatus status;
+  status.socket_missing = true;
+  return status;
+}
+
+// Attaches the open profile, lets `end` end the attachment, and checks that
+// neither window goes on claiming it.
+void attachment_ends(const std::string &name, const bool daemon_running,
+                     const std::function<void(editor::EditorApp &, editor::TasksWindow &,
+                                              editor::DaemonStatus &)> &end) {
+  Fixture fixture;
+  store(fixture, match("Foo.exe"));
+  editor::EditorApp app;
+  show(app);
+  const auto key = layerc::platform::canonical_profile_key(app.session.document().path());
+  auto status = running_with({});
+  Access::set_query_daemon(app, [&] { return status; });
+  const DaemonCommandResult answer{DaemonCommandState::acknowledged, "Attached."};
+  Access::set_request_attach(app, [&](const auto &, const auto target) {
+    status = target ? running_with({key}) : running_with({});
+    return answer;
+  });
+  app.command(editor::EditorCommand::tasks);
+  auto *tasks = Access::tasks_window(app);
+  if (!expect(tasks != nullptr, name + ": the chooser opens")) return;
+  const auto game = proton_task();
+  editor::TasksWindowTestAccess::provide(*tasks, game);
+  const auto chooser = open_chooser();
+  if (!chooser) return;
+  const std::string none = "No window is attached to this profile.";
+  expect(!chooser->detach->active() && spoken_description(*chooser->detach) == none,
+         name + ": Detach is off and says why while nothing is attached");
+  chooser->rows->value(1);
+  chooser->rows->do_callback();
+  chooser->attach->do_callback();
+  const auto claim = editor::attach_report(answer, game.title).second;
+  expect(chooser->detach->active() && Access::attach_tick(app) &&
+             text(Access::status(app)->value()) == claim && shows(*chooser->window, claim),
+         name + ": the claim stays, and is checked again, while LayerD lists the attachment");
+  auto unread = running_with({});
+  unread.attachments.reset();
+  const auto listed = std::exchange(status, unread);
+  expect(Access::attach_tick(app) && chooser->detach->active() &&
+             text(Access::status(app)->value()) == claim,
+         name + ": an answer that cannot be read ends nothing");
+  status = listed;
+
+  end(app, *tasks, status);
+  const auto [kind, ended] = editor::attach_ended_report(daemon_running);
+  expect(text(Access::status(app)->value()) == ended && Access::status_kind(app) == kind &&
+             !shows(*chooser->window, claim),
+         name + ": neither window claims the attachment");
+  expect(!chooser->detach->active() && spoken_description(*chooser->detach) == none &&
+             chooser->attach->active(),
+         name + ": Detach goes with it, and Attach stays");
+  expect(!Access::attach_tick(app), name + ": nothing is left to check");
+  tasks->hide();
+  Access::window(app).hide();
+}
+
+void an_ended_attachment_is_not_claimed() {
+  attachment_ends("target closed", true, [](auto &app, auto &, auto &status) {
+    status = running_with({"another profile"});
+    expect(!Access::attach_tick(app), "the timer stops with the attachment");
+  });
+  attachment_ends("target closed, Refresh", true, [](auto &, auto &tasks, auto &status) {
+    status = running_with({});
+    tasks.refresh();
+  });
+  attachment_ends("LayerD exited", false, [](auto &app, auto &, auto &status) {
+    status = layerd_absent();
+    expect(!Access::attach_tick(app), "the timer stops with LayerD");
+  });
+  attachment_ends("LayerD crashed", false, [](auto &app, auto &, auto &status) {
+    status = {};
+    status.error = "Connection refused"; // its socket is still there
+    expect(!Access::attach_tick(app), "the timer stops with a LayerD that does not answer");
+  });
+  attachment_ends("connection closed", false, [](auto &app, auto &, auto &status) {
+    status = layerd_absent();
+    app.set_visual_status({});
+  });
+}
+
+void an_ended_attachment_keeps_newer_reports() {
+  Fixture fixture;
+  store(fixture, match("Foo.exe"));
+  editor::EditorApp app;
+  show(app);
+  const auto key = layerc::platform::canonical_profile_key(app.session.document().path());
+  auto status = running_with({key});
+  Access::set_query_daemon(app, [&] { return status; });
+  Access::set_request_attach(app, [](const auto &, const auto) {
+    return DaemonCommandResult{DaemonCommandState::acknowledged, "Attached."};
+  });
+  app.command(editor::EditorCommand::tasks);
+  auto *tasks = Access::tasks_window(app);
+  if (!expect(tasks != nullptr, "the chooser opens")) return;
+  const auto game = proton_task();
+  editor::TasksWindowTestAccess::provide(*tasks, game);
+  const auto chooser = open_chooser();
+  if (!chooser) return;
+  chooser->rows->value(1);
+  chooser->rows->do_callback();
+  chooser->attach->do_callback();
+  app.report(StatusKind::success, "Something newer.");
+  status = running_with({});
+  expect(!Access::attach_tick(app) && text(Access::status(app)->value()) == "Something newer." &&
+             shows(*chooser->window, editor::attach_ended_report(true).second),
+         "only a report that still claims the attachment is replaced");
+
+  status = running_with({key});
+  chooser->attach->do_callback();
+  app.report(StatusKind::success, "Something newer.");
+  tasks->hide();
+  unsigned asked = 0;
+  Access::set_query_daemon(app, [&] {
+    ++asked;
+    return status;
+  });
+  expect(!Access::attach_tick(app) && asked == 0,
+         "LayerD is not asked while nothing on screen depends on it");
+  Access::window(app).hide();
+}
 } // namespace
 
 void editor_match_tests() {
@@ -602,4 +741,6 @@ void editor_match_tests() {
   attach_says_what_holds_it();
   attach_reports_the_daemons_answer();
   attach_uses_the_saved_profile();
+  an_ended_attachment_is_not_claimed();
+  an_ended_attachment_keeps_newer_reports();
 }

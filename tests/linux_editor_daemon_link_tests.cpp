@@ -109,7 +109,7 @@ std::string kernel_reply(const std::string_view request) {
 void offline_contracts() {
   const PrivateRuntime runtime;
   const auto status = layerc::editor::query_daemon_status();
-  expect(!status.running && !status.error.empty() &&
+  expect(!status.running && !status.error.empty() && !status.attachments &&
              status.summary().starts_with("LayerD is not running"),
          "no daemon is reported as not running with its reason");
   const auto reload = layerc::editor::request_daemon_reload();
@@ -127,6 +127,8 @@ void running_contracts() {
   const auto status = layerc::editor::query_daemon_status();
   expect(status.running && status.error.empty() && !status.version.empty(),
          "a running daemon reports its version: " + status.error);
+  expect(status.attachments && status.attachments->empty(),
+         "a running daemon says that nothing is attached");
   expect(status.summary().starts_with("LayerD " + status.version),
          "the summary names the daemon version");
   const auto reload = layerc::editor::request_daemon_reload();

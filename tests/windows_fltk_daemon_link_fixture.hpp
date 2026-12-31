@@ -88,6 +88,8 @@ inline std::string test_diagnostics_json() {
   runtime::RuntimeDiagnostics diagnostics;
   diagnostics.package_version = "test-build";
   diagnostics.sessions.resize(2);
+  diagnostics.attachments.push_back(
+      {.profile_id = "game", .source_key = "game-key", .window = 7, .pid = 42});
   runtime::RuntimeServiceStats overlay;
   overlay.capability = runtime::Capability::overlay;
   overlay.state = runtime::ServiceState::active;

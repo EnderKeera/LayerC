@@ -106,6 +106,15 @@ struct EditorAppTestAccess {
           request) {
     app.request_attach_ = std::move(request);
   }
+  static void set_query_daemon(EditorApp &app, std::function<DaemonStatus()> query) {
+    app.query_daemon_ = std::move(query);
+  }
+  // Asks LayerD again as the timer does; whether the timer then stays armed.
+  static bool attach_tick(EditorApp &app) {
+    app.attach_timer_.cancel();
+    app.attach_tick();
+    return app.attach_timer_.owed();
+  }
   static Fl_Input *window_class(EditorApp &app) {
     return app.profile_page_ ? app.profile_page_->window_class() : nullptr;
   }

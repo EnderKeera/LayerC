@@ -71,6 +71,9 @@ struct TaskApplied {
 [[nodiscard]] std::pair<StatusKind, std::string> attach_report(const DaemonCommandResult &result,
                                                                std::string_view window_title);
 [[nodiscard]] std::pair<StatusKind, std::string> detach_report(const DaemonCommandResult &result);
+// What replaces an attach_report once the attachment is over: LayerD no longer
+// lists it, or LayerD itself went away.
+[[nodiscard]] std::pair<StatusKind, std::string> attach_ended_report(bool daemon_running);
 
 // The target window's frame, aspect-fitted and centred in a preview of
 // `width` x `height` pixels. `scale` converts game pixels to preview pixels.

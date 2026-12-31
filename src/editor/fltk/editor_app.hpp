@@ -323,7 +323,22 @@ private:
   // Attaches the open profile to the task's window for this session; without a
   // task, detaches it.
   void attach_session(const TaskCandidate *task);
-  // Test seam: replaces request_attach().
+  // Why the open profile has nothing to detach, or nothing.
+  [[nodiscard]] std::string detach_reason() const;
+  // Whether LayerD's last status lists the profile; false while unknown.
+  [[nodiscard]] bool attachment_listed(const std::string &profile_key) const;
+  // Takes what LayerD now says about attachments. Once the attachment that this
+  // editor reported is over, no window goes on claiming it.
+  void set_attachments(bool running,
+                       std::optional<std::vector<runtime::AttachmentDiagnostics>> attachments);
+  // LayerD does not say when an attachment ends, so the editor asks again, but
+  // only while something on screen depends on the answer.
+  void attach_tick();
+  SteadyTimeout attach_timer_{[this] { attach_tick(); }};
+  std::optional<std::vector<runtime::AttachmentDiagnostics>> attachments_; // empty when unknown
+  std::string attach_key_, attach_text_; // the reported attachment; empty without one
+  // Test seams: replace query_daemon_status() and request_attach().
+  std::function<DaemonStatus()> query_daemon_{query_daemon_status};
   std::function<DaemonCommandResult(const std::filesystem::path &, std::optional<AttachTarget>)>
       request_attach_{request_attach};
   void position_command();

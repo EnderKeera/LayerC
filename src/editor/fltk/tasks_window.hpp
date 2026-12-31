@@ -51,6 +51,9 @@ public:
     std::function<void()> detach;
     // Why the open profile cannot be attached at all, or nothing.
     std::function<std::string()> attach_reason;
+    // Why there is nothing to detach, or nothing. Asked once a profile can be
+    // attached at all.
+    std::function<std::string()> detach_reason;
     Fl_Window *pick_owner{};
     EditorAccessibility *a11y{};
     std::function<void(StatusKind, const std::string &)> report;
@@ -79,6 +82,8 @@ public:
   [[nodiscard]] bool shown() const;
   [[nodiscard]] const TaskCandidate *selected() const;
   void set_message(const std::string &text);
+  // The same, but only while the window still shows `old`.
+  void replace_message(const std::string &old, const std::string &text);
   // Transient failure tied to the current row (e.g. a saved-profile task
   // mismatch): marked and announced like a scan failure, but replaced by
   // the cached scan status when a different valid row is selected.

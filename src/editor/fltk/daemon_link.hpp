@@ -42,6 +42,8 @@ struct DaemonStatus {
   std::string x11_reason;
   std::size_t sessions{};
   std::vector<CapabilityLine> capabilities;
+  // The profiles LayerD runs on one chosen window; absent when it did not say.
+  std::optional<std::vector<layerc::runtime::AttachmentDiagnostics>> attachments;
   // LayerD's "Visual recognition: ..." line; Windows only.
   std::string visual_recognition;
   // V2.7 display session and provider rows; absent from V2.6 daemons.

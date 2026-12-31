@@ -161,6 +161,8 @@ void status_reply_is_parsed_and_windows_summary_is_neutral() {
   const auto status = hub.status();
   const auto summary = status.summary();
   layerc::test::expect(status.running && status.version == "test-build" && status.sessions == 2 &&
+                           status.attachments && status.attachments->size() == 1 &&
+                           status.attachments->front().source_key == "game-key" &&
                            status.capabilities.size() == 1 &&
                            status.capabilities.front().name == "overlay" &&
                            summary.find("LayerD test-build — 2 sessions") != std::string::npos &&

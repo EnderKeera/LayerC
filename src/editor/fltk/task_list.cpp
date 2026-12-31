@@ -184,6 +184,14 @@ std::pair<StatusKind, std::string> detach_report(const DaemonCommandResult &resu
   return {StatusKind::success, "Detached — this profile finds its own windows again."};
 }
 
+std::pair<StatusKind, std::string> attach_ended_report(const bool daemon_running) {
+  if (daemon_running)
+    return {StatusKind::information,
+            "No longer attached — the window closed or the attachment was ended."};
+  return {StatusKind::warning,
+          "LayerD disconnected — an attachment lasts only until LayerD exits."};
+}
+
 PlacementFrame placement_frame(const int x, const int y, const int width, const int height,
                                const int target_width, const int target_height) {
   if (target_width <= 0 || target_height <= 0 || width <= 0 || height <= 0)

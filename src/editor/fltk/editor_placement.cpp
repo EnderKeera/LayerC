@@ -8,10 +8,12 @@
 #include "editor_app.hpp"
 #include "platform/product_text.hpp"
 #include "tasks_window.hpp"
+#include "layerc/platform/profile_store.hpp"
 
 #include <FL/Fl_Button.H>
 
 #include <algorithm>
+#include <chrono>
 #include <utility>
 
 namespace layerc::editor {
@@ -26,6 +28,7 @@ void EditorApp::show_tasks(const std::string &reason, const TaskRequest request)
         .attach = [this](const TaskCandidate &task) { attach_session(&task); },
         .detach = [this] { attach_session(nullptr); },
         .attach_reason = [this] { return attach_reason(); },
+        .detach_reason = [this] { return detach_reason(); },
         .pick_owner = main_window(),
         .a11y = accessibility.get(),
         .report = [this](StatusKind kind, const std::string &text) { report(kind, text); },
@@ -34,7 +37,11 @@ void EditorApp::show_tasks(const std::string &reason, const TaskRequest request)
           return session.document().profile().game;
         },
         .scan = {},
-        .scanned = [this](const std::vector<TaskCandidate> &tasks) { remember_scan(tasks); },
+        .scanned =
+            [this](const std::vector<TaskCandidate> &tasks) {
+              remember_scan(tasks);
+              query_status(); // a window that closed may have ended an attachment
+            },
         .pick_starting = [this]() -> std::optional<std::string> {
           (void)cancel_direct_drag();
           if (direct_drag_settled()) return std::nullopt;
@@ -85,6 +92,43 @@ std::string EditorApp::attach_reason() const {
                                open && session.document().profile().game.global);
 }
 
+bool EditorApp::attachment_listed(const std::string &profile_key) const {
+  return attachments_ &&
+         std::ranges::find(*attachments_, profile_key,
+                           &runtime::AttachmentDiagnostics::source_key) != attachments_->end();
+}
+
+std::string EditorApp::detach_reason() const {
+  if (!session.has_document() || !attachments_ ||
+      attachment_listed(platform::canonical_profile_key(session.document().path())))
+    return {};
+  return "No window is attached to this profile.";
+}
+
+void EditorApp::set_attachments(
+    const bool running, std::optional<std::vector<runtime::AttachmentDiagnostics>> attachments) {
+  attachments_ = std::move(attachments);
+  // A running LayerD whose answer could not be read says nothing about it.
+  if (!attach_text_.empty() && attachments_ && !attachment_listed(attach_key_)) {
+    attach_timer_.cancel();
+    const auto old = std::exchange(attach_text_, {});
+    const auto [kind, text] = attach_ended_report(running);
+    if (tasks_window) tasks_window->replace_message(old, text);
+    if (status_text_ == old) report(kind, text);
+  }
+  if (tasks_window) tasks_window->profile_changed();
+}
+
+void EditorApp::attach_tick() {
+  if (attach_text_.empty()) return;
+  if (status_text_ != attach_text_ && !(tasks_window && tasks_window->shown())) {
+    attach_text_.clear();
+    return;
+  }
+  query_status();
+  if (!attach_text_.empty()) attach_timer_.start(std::chrono::seconds{2});
+}
+
 void EditorApp::attach_session(const TaskCandidate *const task) {
   const auto finish = [this](const StatusKind kind, const std::string &text) {
     report(kind, text);
@@ -111,8 +155,17 @@ void EditorApp::attach_session(const TaskCandidate *const task) {
   if (task) target = AttachTarget{.window = task->window, .pid = *task->pid};
   const auto result = request_attach_(session.document().path(), target);
   const auto [kind, text] = task ? attach_report(result, task->title) : detach_report(result);
-  if (result.state == DaemonCommandState::acknowledged) query_status();
+  const bool acknowledged = result.state == DaemonCommandState::acknowledged;
+  if (acknowledged) {
+    attach_text_.clear(); // this answer replaces what an earlier one said
+    attach_timer_.cancel();
+    query_status();
+  }
   finish(kind, text);
+  if (!acknowledged || !task) return;
+  attach_key_ = platform::canonical_profile_key(session.document().path());
+  attach_text_ = text;
+  attach_timer_.start(std::chrono::seconds{2});
 }
 
 bool EditorApp::placement_active() const {

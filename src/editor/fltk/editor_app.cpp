@@ -235,7 +235,7 @@ void EditorApp::render_status() {
   status_pane_->set_status(status_kind_, status_text_, warnings);
 }
 
-bool EditorApp::query_status() { return show_daemon_state(query_daemon_status()); }
+bool EditorApp::query_status() { return show_daemon_state(query_daemon_()); }
 
 bool EditorApp::show_daemon_state(DaemonStatus state) {
   daemon_text_ = state.summary();
@@ -249,6 +249,9 @@ bool EditorApp::show_daemon_state(DaemonStatus state) {
     if (!capability.reasons.empty()) capability_text_ += " (" + capability.reasons + ")";
   }
   update_daemon_status();
+  // Without a LayerD that answers, nothing is attached that Detach could end.
+  if (!state.running) state.attachments.emplace();
+  set_attachments(state.running, std::move(state.attachments));
   return state.running;
 }
 
@@ -260,13 +263,16 @@ void EditorApp::set_visual_status(std::string text) {
     return;
   }
   visual_text_ = std::move(text);
-  if (visual_text_.empty()) {
+  const bool closed = visual_text_.empty();
+  if (closed) {
     daemon_text_ = "The connection to LayerD closed. LayerE connects again once LayerD runs.";
     daemon_state_ = "LayerD: disconnected";
     daemon_kind_ = StatusKind::warning;
     capability_text_.clear();
   }
   update_daemon_status();
+  // Should LayerD still run, its next connection brings its status again.
+  if (closed) set_attachments(false, std::vector<runtime::AttachmentDiagnostics>{});
 }
 
 bool EditorApp::pending_fields() const { return main_pending_; }

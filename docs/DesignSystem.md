@@ -553,7 +553,8 @@ the File menu, Undo and Redo in the Edit menu.
 - **Reasons** for disabled buttons sit under their buttons in `subtext`, such
   as "A profile needs at least one cooldown." under Remove cooldown
   ([Button](#button)). In Detected tasks the line under Attach for this session
-  and Detach always shows: it says what Attach does, or why it is disabled.
+  and Detach always shows: it says what Attach does, or why it is disabled,
+  then why Detach is.
 
 Fields stop at `win-field-cap` (480), except that a full row in the timing or
 look slot ends where the paired fields beside it do; the timing label is `win-timing-label`
