@@ -7,6 +7,7 @@
 #include "layerc/platform/profile_deletion.hpp"
 #include "layerc/platform/profile_store.hpp"
 #include "layerc/platform/profile_transaction.hpp"
+#include "layerc/platform/text.hpp"
 #include "storable_profile.hpp"
 #include "test_support.hpp"
 
@@ -91,6 +92,14 @@ struct Store {
     return loaded.values;
   }
 };
+
+void test_faults_show_paths_as_the_system_does() {
+  const auto shown = layerc::platform::path_for_display(std::filesystem::path(u8"Spi\u00EBl") /
+                                                        std::filesystem::path(u8"\u6E38.json"));
+  const std::string separator(1, static_cast<char>(std::filesystem::path::preferred_separator));
+  expect(shown == "Spi\xC3\xABl" + separator + "\xE6\xB8\xB8.json",
+         "a path in a message is UTF-8 with the separators of the system");
+}
 
 void test_checkpoint_faults_retry_and_recovery() {
   const Store store;
@@ -332,6 +341,7 @@ void test_state_writes_need_their_owner() {
 
 int main() {
   return layerc::test::run({
+      {"test_faults_show_paths_as_the_system_does", test_faults_show_paths_as_the_system_does},
       {"test_checkpoint_faults_retry_and_recovery", test_checkpoint_faults_retry_and_recovery},
       {"test_reused_path_belongs_to_the_new_profile", test_reused_path_belongs_to_the_new_profile},
       {"test_deleted_profile_leaves_no_state", test_deleted_profile_leaves_no_state},

@@ -18,4 +18,8 @@ std::optional<std::filesystem::path> path_from_utf8(const std::string_view text)
   return wide.has_value() ? std::optional(std::filesystem::path(*wide)) : std::nullopt;
 }
 
+std::string path_for_display(const std::filesystem::path &path) {
+  return core::try_wide_to_utf8(path.native()).value_or("(path unavailable)");
+}
+
 } // namespace layerc::platform

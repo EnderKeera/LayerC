@@ -17,4 +17,8 @@ std::optional<std::filesystem::path> path_from_utf8(const std::string_view text)
   return core::is_valid_utf8(text) ? std::optional(std::filesystem::path(text)) : std::nullopt;
 }
 
+std::string path_for_display(const std::filesystem::path &path) {
+  return path_to_utf8(path).value_or("(path unavailable)");
+}
+
 } // namespace layerc::platform
