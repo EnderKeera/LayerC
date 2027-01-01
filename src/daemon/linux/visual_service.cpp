@@ -186,7 +186,7 @@ void VisualService::refresh(const std::span<InputSession> sessions,
     const auto previous = std::ranges::find(targets_, window, &Target::window);
     const bool reusable = previous != targets_.end() && previous->capture &&
                           previous->x11_window == target.x11_window &&
-                          !(configuration_changed && route_.native);
+                          !(configuration_changed && previous->capture->failed());
     if (reusable) {
       target.capture = std::move(previous->capture);
       target.capture->set_quality(target.quality);

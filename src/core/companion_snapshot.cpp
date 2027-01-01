@@ -5,11 +5,22 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <string>
+#include <string_view>
 #include <utility>
 #include <variant>
 
 namespace layerc::core {
 namespace {
+
+// Profiles allow longer names than one wire field carries. Cut them between
+// UTF-8 characters, so that one long name never costs the whole snapshot.
+[[nodiscard]] std::string wire_text(const std::string_view text) {
+  if (text.size() <= max_companion_text_bytes) return std::string(text);
+  std::size_t end = max_companion_text_bytes;
+  while (end > 0 && (static_cast<unsigned char>(text[end]) & 0xC0U) == 0x80U) --end;
+  return std::string(text.substr(0, end));
+}
 
 void build_preferences(CompanionSessionSnapshot &snapshot, const std::span<const Panel> panels,
                        const std::optional<CompanionProfile> &companion) {
@@ -25,11 +36,24 @@ void build_preferences(CompanionSessionSnapshot &snapshot, const std::span<const
 
 void build_available_catalog(CompanionSessionSnapshot &snapshot,
                              const std::span<const Panel> panels) {
-  const auto count = std::min(panels.size(), max_companion_available_panels);
-  snapshot.available_panels.reserve(count);
-  for (const auto &panel : panels.first(count))
+  const auto mapped = [&](const Panel &panel) {
+    return std::ranges::any_of(snapshot.preferences,
+                               [&](const auto &mapping) { return mapping.panel_id == panel.id; });
+  };
+  // Every slot names a catalog entry, wherever its panel stands in the profile.
+  // The other panels share the room that the mapped ones leave.
+  auto others = max_companion_available_panels -
+                std::min(static_cast<std::size_t>(std::ranges::count_if(panels, mapped)),
+                         max_companion_available_panels);
+  snapshot.available_panels.reserve(std::min(panels.size(), max_companion_available_panels));
+  for (const auto &panel : panels) {
+    if (!mapped(panel)) {
+      if (others == 0) continue;
+      --others;
+    }
     snapshot.available_panels.push_back(
-        {.panel_id = panel.id, .name = panel.name.empty() ? panel.id : panel.name});
+        {.panel_id = panel.id, .name = wire_text(panel.name.empty() ? panel.id : panel.name)});
+  }
 }
 
 [[nodiscard]] const CompanionSlotMapping *
@@ -45,7 +69,7 @@ find_slot_mapping(const std::vector<CompanionSlotMapping> &preferences,
 CompanionSnapshotItem make_snapshot_item(const ItemPresentation &bar) {
   CompanionSnapshotItem item;
   item.cooldown_id = bar.cooldown_id;
-  item.name = bar.name;
+  item.name = wire_text(bar.name);
   item.progress = bar.ready ? 1.0 : 1.0 - bar.remaining;
   item.available_charges = bar.available_charges;
   item.max_charges = bar.max_charges;
@@ -99,8 +123,8 @@ CompanionTypedItem make_typed_item(const ItemPresentation &row,
   // Keep the resolved name and value separate: a legal 512-byte name must
   // not overflow the wire text bound when the native row appends its value.
   // A text override replaces the whole row, including its value.
-  item.label = replaced_text ? row.label : row.name;
-  item.value_text = replaced_text ? std::string{} : row.value_text;
+  item.label = wire_text(replaced_text ? row.label : row.name);
+  item.value_text = replaced_text ? std::string{} : wire_text(row.value_text);
   item.has_progress = row.has_progress;
   item.fill =
       row.has_progress && std::isfinite(row.remaining) ? std::clamp(row.remaining, 0.0, 1.0) : 0.0;

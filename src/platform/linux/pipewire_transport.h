@@ -27,6 +27,11 @@ struct layerc_pw_capture *layerc_pw_capture_new(int fd, uint32_t node, void *use
 void layerc_pw_capture_destroy(struct layerc_pw_capture *capture);
 int layerc_pw_capture_fd(struct layerc_pw_capture *capture);
 int layerc_pw_capture_iterate(struct layerc_pw_capture *capture);
+// Calls frame() again with the newest picture, when there is one.
+void layerc_pw_capture_repeat(struct layerc_pw_capture *capture);
+// Whether the source is sending. One that is sends nothing while its picture
+// stays the same, so silence alone does not make the last one old.
+int layerc_pw_capture_streaming(const struct layerc_pw_capture *capture);
 
 #ifdef __cplusplus
 }

@@ -267,6 +267,8 @@ void AutomationRuntimeHost::process_input_value(Session &session, std::string so
                                                 const bool momentary) {
   if (auto event = session.automation.input_value_event(std::move(source), value, now, momentary))
     process_event(session, *event);
+  else if (session.automation.holds_input_value())
+    schedule_timer();
 }
 
 void AutomationRuntimeHost::after_step(Session &session, const TimePoint now) {

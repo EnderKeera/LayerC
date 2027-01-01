@@ -212,6 +212,12 @@ write_profile_bundle(const std::filesystem::path &path, const layerc::core::Game
                      ModuleIntent<layerc::core::AutomationProfile> automation = RemoveModule{},
                      ModuleIntent<layerc::core::CompanionProfile> companion = KeepModule{});
 
+// Replaces only the companion sidecar, with `json`. The base profile is read
+// while owning the store and every other module is kept, so a save that another
+// process committed since this one last loaded the profile survives.
+[[nodiscard]] ProfileWriteResult write_companion_sidecar(const std::filesystem::path &path,
+                                                         std::string_view json);
+
 // Like write_profile_bundle for a base profile without module sidecars, but
 // fails atomically if the base profile already exists when the transaction
 // lock is acquired.

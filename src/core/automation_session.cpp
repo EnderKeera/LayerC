@@ -91,6 +91,24 @@ bool commit_automation_cooldown_effects(CooldownEngine &engine,
 }
 
 namespace {
+Milliseconds minimum_input_interval(const ContinuousInputSettings &settings) {
+  return Milliseconds(std::max<std::uint32_t>(
+      1U, 1'000U / std::max<std::uint32_t>(1U, settings.max_events_per_second)));
+}
+
+// When the rate limit next lets a held value through.
+std::optional<TimePoint> next_pending_input(const AutomationRuntime &runtime) {
+  const auto &edges = runtime.edges();
+  std::optional<TimePoint> next;
+  for (const auto &[source, value] : edges.input_pending) {
+    const auto last = edges.input_emitted.find(source);
+    if (last == edges.input_emitted.end()) continue;
+    const auto due = last->second + minimum_input_interval(runtime.profile().continuous_input);
+    if (!next || due < *next) next = due;
+  }
+  return next;
+}
+
 std::optional<TimePoint> next_automation_deadline(const AutomationRuntime &runtime,
                                                   const std::span<const CooldownState> cooldowns_,
                                                   const std::optional<TimePoint> checkpoint) {
@@ -99,6 +117,7 @@ std::optional<TimePoint> next_automation_deadline(const AutomationRuntime &runti
     if (due && (!next || *due < *next)) next = due;
   };
   include(runtime.next_deadline());
+  include(next_pending_input(runtime));
   for (const auto &state : cooldowns_) include(state.next_charge_at);
   return next;
 }
@@ -246,6 +265,11 @@ bool AutomationSession::stop(const TimePoint now, AutomationSessionSink *sink) {
 
 bool AutomationSession::process(const AutomationEvent &value, AutomationSessionSink *sink) {
   if (!automation_runtime_) return false;
+  // Report cooldowns that became ready on their own before this event: the
+  // poll below only absorbs the transitions this event's own effects cause.
+  const bool ready_event = value.kind == AutomationEventKind::cooldown_ready ||
+                           value.kind == AutomationEventKind::group_ready;
+  const bool became_ready = !ready_event && poll_ready(value.timestamp, true, sink);
   const auto result = automation_runtime_->process(
       value,
       [&](const AutomationEffect &effect) {
@@ -268,10 +292,10 @@ bool AutomationSession::process(const AutomationEvent &value, AutomationSessionS
     if (automation_runtime_->persistent_dirty())
       sink->on_persistent_change(automation_runtime_->persistent_values(), value.timestamp);
   }
-  return result.committed &&
-         std::ranges::any_of(result.effects, [](const AutomationEffect &effect) {
-           return effect_domain(effect.kind) != AutomationEffectDomain::internal;
-         });
+  return became_ready || (result.committed &&
+                          std::ranges::any_of(result.effects, [](const AutomationEffect &effect) {
+                            return effect_domain(effect.kind) != AutomationEffectDomain::internal;
+                          }));
 }
 
 bool AutomationSession::poll_ready(const TimePoint now, const bool emit,
@@ -294,9 +318,12 @@ SessionFeedResult AutomationSession::trigger(const std::string_view id, const Ti
                                              AutomationSessionSink *sink) {
   SessionFeedResult result;
   if (blocks_all_triggers()) return result;
+  // Before the engine changes, or a cooldown that is ready again would be
+  // triggered without its ready event.
+  result.changed = poll_ready(now, true, sink);
   const auto origin = next_origin();
   result.triggered = cooldowns_.trigger_with_propagation(id, now, origin);
-  result.changed = !result.triggered.empty();
+  result.changed = !result.triggered.empty() || result.changed;
   for (const auto &triggered : result.triggered) {
     if (visual_triggers_) visual_triggers_->on_cooldown_triggered(triggered);
     if (automation_runtime_)
@@ -339,6 +366,17 @@ SessionFeedResult AutomationSession::feed_input(InputMatcher &matcher, const Inp
   return result;
 }
 
+bool AutomationSession::poll_held_input(const TimePoint now, AutomationSessionSink *sink) {
+  const auto due = next_pending_input(*automation_runtime_);
+  if (!due || *due > now) return false;
+  bool changed{};
+  // A copy: each value that is still too early is held again.
+  for (const auto &[source, value] : std::map(automation_runtime_->edges().input_pending))
+    if (const auto held = input_value_event(source, value, now))
+      changed = process(*held, sink) || changed;
+  return changed;
+}
+
 std::optional<AutomationEvent> AutomationSession::input_value_event(std::string source,
                                                                     double value,
                                                                     const TimePoint now,
@@ -356,12 +394,20 @@ std::optional<AutomationEvent> AutomationSession::input_value_event(std::string 
 
   const auto &settings = automation_profile.continuous_input;
   if (std::abs(value) < settings.deadzone) value = 0.0;
-  const auto minimum_interval = Milliseconds(std::max<std::uint32_t>(
-      1U, 1'000U / std::max<std::uint32_t>(1U, settings.max_events_per_second)));
   auto &edges = automation_runtime_->edges();
   const auto last = edges.input_emitted.find(source);
-  if (last != edges.input_emitted.end() && now - last->second < minimum_interval)
+  if (last != edges.input_emitted.end() && now - last->second < minimum_input_interval(settings)) {
+    // Hold the newest value, which may be the last one the device reports: a
+    // stick that snaps back to rest sends nothing more.
+    const auto sent = edges.input_values.find(source);
+    if (momentary || sent == edges.input_values.end()) return std::nullopt;
+    if (std::abs(value - sent->second) < settings.change_threshold)
+      edges.input_pending.erase(source);
+    else
+      edges.input_pending.insert_or_assign(std::move(source), value);
     return std::nullopt;
+  }
+  edges.input_pending.erase(source);
 
   double previous_value = 0.0;
   if (!momentary) {
@@ -410,6 +456,7 @@ AutomationSession::feed_measurements(const std::span<const ObservationMeasuremen
 bool AutomationSession::poll(const TimePoint now, AutomationSessionSink *sink) {
   if (!automation_runtime_) return false;
   bool changed = poll_ready(now, true, sink);
+  changed = poll_held_input(now, sink) || changed;
   changed = automation_runtime_->expire_overlay_overrides(now) || changed;
   for (const auto &value : automation_runtime_->due_timer_events(now))
     changed = process(value, sink) || changed;

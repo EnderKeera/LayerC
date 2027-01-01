@@ -78,9 +78,10 @@ publish_durable_directory_checked(const std::filesystem::path &stage,
 // for journal hierarchies before the first target publication.
 [[nodiscard]] bool fsync_directory_checked(const std::filesystem::path &directory) noexcept;
 [[nodiscard]] bool fsync_parent_checked(const std::filesystem::path &path) noexcept;
-// Persists a directory and its entry in each ancestor (new hierarchies too).
+// Persists a directory and its entry in each ancestor that belongs to this user
+// (new hierarchies too).
 // On Windows, directory publication uses WRITE_THROUGH moves instead of fsync.
-[[nodiscard]] bool flush_directory_hierarchy(std::filesystem::path directory);
+[[nodiscard]] bool flush_directory_hierarchy(const std::filesystem::path &directory);
 
 // Removes path (absent counts as removed) behind the same checked parent
 // barrier as publication; false after a failed barrier means the file may

@@ -24,16 +24,6 @@ layerc::core::HidActivationMode relative_activation(const bool negative) {
                   : layerc::core::HidActivationMode::relative_positive;
 }
 
-// Binds the half of an absolute axis that `normalized` (0..1) leans toward;
-// returns whether that is the negative half.
-bool apply_axis_activation(layerc::core::HidControlBinding &binding, const double normalized) {
-  const bool negative = normalized < 0.5;
-  binding.activation = negative ? layerc::core::HidActivationMode::axis_negative
-                                : layerc::core::HidActivationMode::axis_positive;
-  binding.threshold = std::clamp(negative ? 1.0 - normalized : normalized, 0.55, 0.95);
-  return negative;
-}
-
 } // namespace
 
 std::optional<InferredHidControl> infer_hid_control(const HidRawDevice &device,
@@ -101,6 +91,7 @@ std::optional<InferredHidControl> infer_hid_control(const HidRawDevice &device,
     HIDP_VALUE_CAPS caps{};
     USAGE usage{};
     std::int32_t value{};
+    std::int32_t idle{};
     double strength{};
   };
   std::optional<Candidate> best;
@@ -123,7 +114,8 @@ std::optional<InferredHidControl> infer_hid_control(const HidRawDevice &device,
       const double range = std::max(1.0, static_cast<double>(caps.LogicalMax) -
                                              static_cast<double>(caps.LogicalMin));
       const double strength = std::abs(static_cast<double>(value) - idle_value) / range;
-      if (!best || strength > best->strength) best = Candidate{caps, usage, value, strength};
+      if (!best || strength > best->strength)
+        best = Candidate{caps, usage, value, idle_value, strength};
       if (usage == std::numeric_limits<USAGE>::max()) break;
     }
   }
@@ -144,11 +136,13 @@ std::optional<InferredHidControl> infer_hid_control(const HidRawDevice &device,
     result.binding.discrete_value = best->value;
     result.description = L"Discrete value " + std::to_wstring(best->value);
   } else {
-    const double normalized = range <= 0
-                                  ? 0.5
-                                  : (static_cast<double>(best->value) - best->caps.LogicalMin) /
-                                        static_cast<double>(range);
-    result.description = apply_axis_activation(result.binding, normalized)
+    const auto normalized = [&](const std::int32_t value) {
+      return range <= 0 ? 0.5
+                        : (static_cast<double>(value) - best->caps.LogicalMin) /
+                              static_cast<double>(range);
+    };
+    result.description = layerc::core::bind_axis_movement(result.binding, normalized(best->idle),
+                                                          normalized(best->value))
                              ? L"Absolute axis negative"
                              : L"Absolute axis positive";
   }
@@ -165,6 +159,7 @@ std::optional<InferredHidControl> infer_hid_control(const HidRawDevice &device,
   InferredHidControl result;
   result.binding.device = selector_for(device);
   if (device.raw_type == RIM_TYPEKEYBOARD) {
+    if ((input.data.keyboard.Flags & RI_KEY_E1) != 0) return std::nullopt;
     std::uint16_t code = input.data.keyboard.MakeCode;
     if ((input.data.keyboard.Flags & RI_KEY_E0) != 0)
       code = static_cast<std::uint16_t>(code | 0xE000U);
@@ -221,8 +216,9 @@ std::optional<InferredHidControl> infer_hid_control(const HidRawDevice &device,
   if (relative)
     result.binding.activation = relative_activation(value < 0);
   else
-    (void)apply_axis_activation(result.binding,
-                                std::clamp(static_cast<double>(value) / 65'535.0, 0.0, 1.0));
+    // No earlier report to compare with; the middle stands in for the rest.
+    (void)layerc::core::bind_axis_movement(
+        result.binding, 0.5, std::clamp(static_cast<double>(value) / 65'535.0, 0.0, 1.0));
   return result;
 }
 

@@ -75,6 +75,16 @@ bool Session::has_active_visual_rules() const noexcept {
 
 namespace {
 
+bool key_down(const UINT virtual_key) noexcept {
+  return virtual_key != 0 && (GetAsyncKeyState(static_cast<int>(virtual_key)) & 0x8000) != 0;
+}
+
+// Enter and keypad Enter, or Home and keypad 7, are two keys with one virtual
+// key. Asking Windows about it cannot tell them apart; Raw Input can.
+bool shares_virtual_key(const std::uint16_t code, const UINT virtual_key) noexcept {
+  return MapVirtualKeyW(code ^ 0xE000U, MAPVK_VSC_TO_VK_EX) == virtual_key;
+}
+
 // Seeds matcher state for keyboard/controller tokens and records which
 // device classes and global keys this session needs at runtime.
 void seed_binding_token(Session &session, const layerc::core::InputToken &token) {
@@ -82,7 +92,7 @@ void seed_binding_token(Session &session, const layerc::core::InputToken &token)
   UINT virtual_key{};
   if (token.device == layerc::core::InputDevice::keyboard) {
     virtual_key = MapVirtualKeyW(token.code, MAPVK_VSC_TO_VK_EX);
-    pressed = virtual_key != 0 && (GetAsyncKeyState(static_cast<int>(virtual_key)) & 0x8000) != 0;
+    pressed = key_down(virtual_key);
     session.input.seed(token, pressed);
   } else if (token.device == layerc::core::InputDevice::controller &&
              token.controller_index < XUSER_MAX_COUNT) {
@@ -100,7 +110,7 @@ void seed_binding_token(Session &session, const layerc::core::InputToken &token)
     }
   }
   if (!session.is_global() || token.device != layerc::core::InputDevice::keyboard ||
-      virtual_key == 0)
+      virtual_key == 0 || shares_virtual_key(token.code, virtual_key))
     return;
   const auto existing =
       std::find_if(session.global_keyboard.begin(), session.global_keyboard.end(),
@@ -157,7 +167,10 @@ void Session::clear_input_state() {
   input.clear();
   (void)clear_shown_input();
   for (auto &key : global_keyboard) {
-    key.pressed = false;
+    // A key that is still down was pressed before this point. The next poll must
+    // not report it as a new press.
+    key.pressed = key_down(key.virtual_key);
+    if (key.pressed) input.seed(key.token, true);
   }
 }
 

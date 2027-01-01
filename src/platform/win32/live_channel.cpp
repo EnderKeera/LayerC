@@ -67,10 +67,10 @@ bool NamedPipeEditorDaemonChannel::create_server_pipe() {
   SECURITY_ATTRIBUTES security{.nLength = sizeof(SECURITY_ATTRIBUTES),
                                .lpSecurityDescriptor = descriptor,
                                .bInheritHandle = FALSE};
-  pipe_ = CreateNamedPipeW(pipe_name_.c_str(), PIPE_ACCESS_DUPLEX | FILE_FLAG_OVERLAPPED,
-                           PIPE_TYPE_BYTE | PIPE_READMODE_BYTE | PIPE_WAIT, 1,
-                           static_cast<DWORD>(io_buffer_size), static_cast<DWORD>(io_buffer_size),
-                           0, &security);
+  pipe_ = CreateNamedPipeW(
+      pipe_name_.c_str(), PIPE_ACCESS_DUPLEX | FILE_FLAG_OVERLAPPED,
+      PIPE_TYPE_BYTE | PIPE_READMODE_BYTE | PIPE_WAIT | PIPE_REJECT_REMOTE_CLIENTS, 1,
+      static_cast<DWORD>(io_buffer_size), static_cast<DWORD>(io_buffer_size), 0, &security);
   LocalFree(descriptor);
   if (pipe_ == INVALID_HANDLE_VALUE) {
     set_error(GetLastError());

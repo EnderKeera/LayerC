@@ -309,9 +309,20 @@ std::optional<std::string> apply_automation_node_fields(core::AutomationProfile 
   if (selection.action >= 0) {
     auto &action = rule.actions[static_cast<std::size_t>(selection.action)];
     if (fields.action_kind_index >= 0 &&
-        static_cast<std::size_t>(fields.action_kind_index) < core::automation_action_specs.size())
-      action.kind =
-          core::automation_action_specs[static_cast<std::size_t>(fields.action_kind_index)].kind;
+        static_cast<std::size_t>(fields.action_kind_index) < core::automation_action_specs.size()) {
+      const auto &spec =
+          core::automation_action_specs[static_cast<std::size_t>(fields.action_kind_index)];
+      // What only the former kind used would make the changed action invalid, with
+      // no field left to clear it in.
+      if (action.kind != spec.kind) {
+        if (!spec.accepts_value()) action.value.reset();
+        action.secondary.reset();
+        if (!spec.requires_name) action.name.clear();
+        if (!spec.requires_property) action.property.clear();
+        if (!spec.accepts_item) action.item_id.clear();
+      }
+      action.kind = spec.kind;
+    }
     action.target = fields.target;
     action.repeating = action.kind == core::AutomationActionKind::create_timer && fields.repeating;
     const auto expected = core::automation_action_value_type(action, candidate);

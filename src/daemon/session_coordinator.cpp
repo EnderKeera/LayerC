@@ -164,6 +164,16 @@ void SessionCoordinator::apply_profile_update(std::string key, layerc::core::Gam
   visual_capture_runtime_.retry(true);
 }
 
+// Retiring runs a session's last rules, which reach every other session, so the
+// list must stay whole until the last one has retired.
+void SessionCoordinator::retire_sessions(const std::function<bool(const Session &)> &ended,
+                                         const layerc::core::TimePoint now) {
+  auto &sessions = session_registry_.sessions;
+  for (const auto &session : sessions)
+    if (ended(*session)) automation_runtime_host_.retire_session(*session, now);
+  std::erase_if(sessions, [&](const std::unique_ptr<Session> &session) { return ended(*session); });
+}
+
 void SessionCoordinator::reconcile_profile_sources(
     std::vector<ProfileSource> loaded, const std::function<bool(std::string_view key)> &removed) {
   loaded = dedupe_sources(std::move(loaded));
@@ -180,22 +190,22 @@ void SessionCoordinator::reconcile_profile_sources(
   std::erase_if(session_registry_.active_inputs,
                 [&](const Session *session) { return should_recreate(session->source_key); });
   const auto reconcile_now = layerc::core::MonotonicClock::now();
-  std::erase_if(session_registry_.sessions, [&](const std::unique_ptr<Session> &session) {
-    const auto source = std::ranges::find_if(loaded, [&](const ProfileSource &candidate) {
-      return candidate.key == session->source_key;
-    });
-    if (source == loaded.end() || should_recreate(session->source_key)) {
-      automation_runtime_host_.retire_session(*session, reconcile_now);
-      return true;
-    }
+  const auto loaded_source = [&](const Session &session) {
+    return should_recreate(session.source_key)
+               ? loaded.end()
+               : std::ranges::find(loaded, session.source_key, &ProfileSource::key);
+  };
+  retire_sessions([&](const Session &session) { return loaded_source(session) == loaded.end(); },
+                  reconcile_now);
+  for (const auto &session : session_registry_.sessions) {
+    const auto source = loaded_source(*session);
     if (session->automation.profile() != source->profile)
       session->apply_profile(source->profile, overlay_runtime_.capture_exclusion(), reconcile_now);
     session->apply_modules(source->modules, visual_capture_runtime_.recognition_enabled());
     // On every reload, whether or not this profile changed.
     session->rebuild_shown_input();
     reloaded_input_ = true;
-    return false;
-  });
+  }
   for (const auto &key : recreate_keys) session_registry_.instances.erase_profile(key);
 
   session_registry_.sources = std::move(loaded);
@@ -326,15 +336,14 @@ void SessionCoordinator::refresh_game_windows() {
                {.profile_key = session->source_key,
                 .window = {reinterpret_cast<std::uintptr_t>(session->game_window)}});
   });
-  const auto refresh_now = layerc::core::MonotonicClock::now();
-  std::erase_if(session_registry_.sessions, [&](const std::unique_ptr<Session> &session) {
-    if (session->is_global()) return false;
-    const bool removed = !session_registry_.instances.contains(
-        {.profile_key = session->source_key,
-         .window = {reinterpret_cast<std::uintptr_t>(session->game_window)}});
-    if (removed) automation_runtime_host_.retire_session(*session, refresh_now);
-    return removed;
-  });
+  retire_sessions(
+      [&](const Session &session) {
+        return !session.is_global() &&
+               !session_registry_.instances.contains(
+                   {.profile_key = session.source_key,
+                    .window = {reinterpret_cast<std::uintptr_t>(session.game_window)}});
+      },
+      layerc::core::MonotonicClock::now());
 
   for (const auto &key : changes.added) {
     const auto source = std::find_if(

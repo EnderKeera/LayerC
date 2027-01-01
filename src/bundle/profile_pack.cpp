@@ -38,10 +38,11 @@ std::optional<PackError> sidecar_export_error(const Sidecar &sidecar,
                                               const std::filesystem::path &profile_path,
                                               const std::string_view kind) {
   if (sidecar.state() == platform::ModuleSidecarState::invalid)
-    return PackError{std::string(kind) + " sidecar is invalid: " + profile_path.string()};
+    return PackError{std::string(kind) +
+                     " sidecar is invalid: " + platform::path_for_display(profile_path)};
   if (sidecar.state() == platform::ModuleSidecarState::recovered_backup)
     return PackError{"save the recovered " + std::string(kind) +
-                     " sidecar before exporting: " + profile_path.string()};
+                     " sidecar before exporting: " + platform::path_for_display(profile_path)};
   return std::nullopt;
 }
 
@@ -68,10 +69,12 @@ std::optional<PackError> read_profile_for_export(const std::filesystem::path &pa
                                                  ExportSnapshot &snapshot,
                                                  const std::function<void()> &module_read) {
   const auto base = platform::read_profile_file(path);
-  if (!base.has_value()) return PackError{"profile could not be read: " + path.string()};
+  if (!base.has_value())
+    return PackError{"profile could not be read: " + platform::path_for_display(path)};
   const auto parsed = core::parse_profile_json(*base);
   const auto *profile = std::get_if<core::GameProfile>(&parsed);
-  if (profile == nullptr) return PackError{"profile is invalid: " + path.string()};
+  if (profile == nullptr)
+    return PackError{"profile is invalid: " + platform::path_for_display(path)};
   if (!snapshot.ids.insert(profile->id).second)
     return PackError{"selected profiles contain duplicate IDs"};
   if (!snapshot.reserve_entry(base->size())) return PackError{detail::pack_limit_message()};
@@ -189,7 +192,8 @@ detail::export_profile_pack_observed(const std::filesystem::path &destination,
     std::error_code error;
     const auto absolute = std::filesystem::absolute(path, error).lexically_normal();
     if (error)
-      return pack_error<PackOperationResult>("profile could not be read: " + path.string());
+      return pack_error<PackOperationResult>("profile could not be read: " +
+                                             platform::path_for_display(path));
     directories[absolute.parent_path()].push_back(absolute);
   }
   ExportSnapshot snapshot;

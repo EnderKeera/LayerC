@@ -8,6 +8,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <string>
 #include <vector>
 
@@ -483,6 +484,32 @@ void test_hid_boolean_evaluation() {
   expect(edge == true, "positive relative HID controls should produce a momentary press");
   edge = evaluate_hid_control(relative, {.relative = true, .value = 0, .logical_max = 127}, state);
   expect(edge == false, "relative HID controls should rearm at zero");
+
+  // Capture: a trigger, an inverted trigger and both halves of a stick.
+  struct Movement {
+    double rest, value, threshold;
+    HidActivationMode activation;
+    std::int32_t pressed_at, released_at;
+  };
+  for (const auto &test : {Movement{0.0, 0.3, 0.5, HidActivationMode::axis_positive, 55, 5},
+                           Movement{1.0, 0.7, 0.5, HidActivationMode::axis_negative, 45, 95},
+                           Movement{0.5, 0.56, 0.75, HidActivationMode::axis_positive, 80, 50},
+                           Movement{0.5, 0.1, 0.75, HidActivationMode::axis_negative, 20, 50}}) {
+    HidControlBinding captured;
+    expect(bind_axis_movement(captured, test.rest, test.value) == (test.value < test.rest) &&
+               captured.activation == test.activation &&
+               std::abs(captured.threshold - test.threshold) < 1e-9 &&
+               captured.hysteresis <= std::min(captured.threshold, 1.0 - captured.threshold),
+           "a captured axis is bound in the direction it moved, halfway along its travel");
+    HidControlState moved;
+    const auto at = [&](const std::int32_t value) {
+      return evaluate_hid_control(captured, {.value = value, .logical_min = 0, .logical_max = 100},
+                                  moved);
+    };
+    const auto rest = static_cast<std::int32_t>(std::lround(test.rest * 100.0));
+    expect(at(rest) == false && at(test.pressed_at) == true && at(test.released_at) == false,
+           "a captured axis is released at rest and pressed once moved");
+  }
 
   edge = evaluate_hid_control(axis, {.available = false}, state);
   expect(!edge.has_value() && !state.initialized,

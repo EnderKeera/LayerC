@@ -3,6 +3,7 @@
 
 #include <cerrno>
 #include <cstdint>
+#include <system_error>
 #include <utility>
 
 #include <fcntl.h>
@@ -127,6 +128,25 @@ bool fsync_directory_checked(const std::filesystem::path &directory) noexcept {
   const bool ok = ::fsync(descriptor) == 0;
   ::close(descriptor);
   return ok;
+}
+
+bool flush_directory_hierarchy(const std::filesystem::path &directory) {
+  if (directory.empty()) return true;
+  if (!fsync_directory_checked(directory)) return false;
+  // The entries live in the real parents, also below a linked ~/.config.
+  std::error_code error;
+  auto current = std::filesystem::canonical(directory, error);
+  if (error) return false;
+  for (auto parent = current.parent_path(); parent != current; parent = current.parent_path()) {
+    struct stat status{};
+    // LayerC creates directories only inside this user's own. What is above them
+    // may not be readable (/home) or not support fsync (a read-only system image).
+    if (::stat(parent.c_str(), &status) != 0) return false;
+    if (status.st_uid != ::geteuid()) break;
+    if (!fsync_directory_checked(parent)) return false;
+    current = parent;
+  }
+  return true;
 }
 
 bool remove_durable_file(const std::filesystem::path &path) {

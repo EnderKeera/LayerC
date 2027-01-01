@@ -425,6 +425,35 @@ ProfileWriteResult write_profile_bundle(const std::filesystem::path &path,
   return write_profile_bundle(path, profile, std::move(modules));
 }
 
+ProfileWriteResult write_companion_sidecar(const std::filesystem::path &path,
+                                           const std::string_view json) {
+  return commit_profile_transaction(
+      path.parent_path(), [&](std::vector<ProfileFileMutation> &mutations) -> ProfileWriteResult {
+        const auto base = read_durable_file(path, layerc::core::max_profile_json_bytes);
+        if (base.status == FileReadStatus::missing) return {ProfileWriteError::owner_retired};
+        if (base.status == FileReadStatus::io_error) return {ProfileWriteError::io_failed};
+        if (!base.has_value()) return {ProfileWriteError::invalid_input};
+        const auto parsed = layerc::core::parse_profile_json(as_text(*base));
+        const auto *profile = std::get_if<layerc::core::GameProfile>(&parsed);
+        if (profile == nullptr) return {ProfileWriteError::invalid_input};
+        auto companion = layerc::core::parse_companion_profile_json(json, *profile);
+        auto *replacement = std::get_if<layerc::core::CompanionProfile>(&companion);
+        if (replacement == nullptr) return {ProfileWriteError::invalid_input};
+        // Saving rewrites every kept module, which would lose the evidence of one
+        // that still needs repair.
+        bool writable = true;
+        load_profile_modules(path, *profile)
+            .for_each([&]<typename Module>(Module, const auto &loaded) {
+              if constexpr (!std::is_same_v<Module, core::CompanionModule>)
+                writable = writable && may_write_primary(loaded.state());
+            });
+        if (!writable) return {ProfileWriteError::invalid_input};
+        ProfileModuleIntents modules;
+        std::get<ModuleIntentFor<core::CompanionModule>>(modules) = std::move(*replacement);
+        return plan_profile_bundle_mutations(path, *profile, std::move(modules), false, mutations);
+      });
+}
+
 ProfileWriteResult write_profile_bundle_create_only(const std::filesystem::path &path,
                                                     const layerc::core::GameProfile &profile) {
   ProfileModuleIntents modules;

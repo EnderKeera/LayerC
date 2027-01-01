@@ -41,7 +41,7 @@ void PipeWireCapture::release_native() noexcept {
 void PipeWireCapture::stop() noexcept {
   release_native();
   monitor_geometry_.reset();
-  monitor_ = fatal_ = false;
+  monitor_ = fatal_ = pending_ = false;
   next_frame_ = {};
   reason_.clear();
 }
@@ -49,20 +49,22 @@ void PipeWireCapture::stop() noexcept {
 void PipeWireCapture::set_quality(const core::CaptureQuality quality) noexcept {
   if (quality_ == quality) return;
   quality_ = quality;
+  forget_frame();
+}
+// The picture on screen may not change again, so the stream's newest one is
+// converted once more instead of waiting for another.
+void PipeWireCapture::forget_frame() noexcept {
   frame_.reset();
   health_.reset();
   next_frame_ = {};
+  pending_ = true;
 }
 void PipeWireCapture::set_window(const LogicalRect window) noexcept {
   if (window_geometry_.x == window.x && window_geometry_.y == window.y &&
       window_geometry_.width == window.width && window_geometry_.height == window.height)
     return;
   window_geometry_ = window;
-  if (monitor_) {
-    frame_.reset();
-    health_.reset();
-    next_frame_ = {};
-  }
+  if (monitor_) forget_frame();
 }
 void PipeWireCapture::set_sample_rate(const std::uint8_t rate) noexcept {
   const auto next = std::clamp<std::uint8_t>(rate, 1, 60);
@@ -95,7 +97,8 @@ void PipeWireCapture::on_frame(void *userdata, const layerc_pw_frame *frame) noe
 
 void PipeWireCapture::accept_frame(const layerc_pw_frame &frame) {
   const auto now = core::MonotonicClock::now(); // fixed before conversion/evaluation
-  if (next_frame_ != core::TimePoint{} && now < next_frame_) return;
+  pending_ = next_frame_ != core::TimePoint{} && now < next_frame_;
+  if (pending_) return; // poll() takes it, or a newer one, when the next is due
   std::optional<capture::PixelBounds> crop;
   std::optional<WindowCanvas> canvas;
   if (monitor_) {
@@ -136,13 +139,17 @@ void PipeWireCapture::accept_frame(const layerc_pw_frame &frame) {
 }
 
 void PipeWireCapture::dispatch(const std::span<const int> ready) {
-  if (fd_ < 0 || std::ranges::find(ready, fd_) == ready.end()) return;
-  if (layerc_pw_capture_iterate(native_) < 0) on_error(this, "pipewire_dispatch_failed");
+  if (fd_ < 0) return;
+  if (!fatal_ && std::ranges::find(ready, fd_) == ready.end()) return;
+  if (!fatal_ && layerc_pw_capture_iterate(native_) < 0) on_error(this, "pipewire_dispatch_failed");
   if (fatal_) release_native(); // never destroy a transport inside its callback
 }
 
 capture::CapturePoll PipeWireCapture::poll(const core::TimePoint now) {
-  const bool stale = frame_ && now - frame_->captured_at > std::chrono::seconds(2);
+  // A failure here releases the stream in the next dispatch().
+  if (pending_ && !fatal_ && now >= next_frame_) layerc_pw_capture_repeat(native_);
+  const bool stale = frame_ && now - frame_->captured_at > std::chrono::seconds(2) &&
+                     !layerc_pw_capture_streaming(native_);
   const bool available = frame_ && reason_.empty() && !stale;
   auto result = health_.observe(
       {available ? core::CaptureAvailability::available : core::CaptureAvailability::unavailable,

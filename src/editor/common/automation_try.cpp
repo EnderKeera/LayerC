@@ -209,7 +209,7 @@ TryResult try_simple_rule(const core::GameProfile &profile,
     return result;
   }
   if (std::ranges::none_of(report.effects,
-                           [&](const auto &effect) { return effect.order == order; })) {
+                           [&](const auto &effect) { return effect.order.same_rule(order); })) {
     unchanged(result, "another rule for this event goes first.");
     return result;
   }

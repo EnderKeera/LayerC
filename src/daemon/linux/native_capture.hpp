@@ -19,6 +19,8 @@ public:
   virtual ~VisualCaptureSession() = default;
   [[nodiscard]] virtual bool start() = 0;
   virtual void stop() noexcept = 0;
+  // A failure that start() keeps reporting until the session is replaced.
+  [[nodiscard]] virtual bool failed() const noexcept = 0;
   virtual void set_quality(layerc::core::CaptureQuality quality) noexcept = 0;
   virtual void set_sample_rate(std::uint8_t rate) noexcept = 0;
   [[nodiscard]] virtual layerc::capture::CapturePoll poll(layerc::core::TimePoint now) = 0;

@@ -110,19 +110,30 @@ AutomationEvaluationResult AutomationRuntime::process(const AutomationEvent &roo
     if (!result.committed) {
       result.effects.clear();
       result.derived_events.clear();
+      if (root.kind == AutomationEventKind::timer_fired)
+        impl_->defer_timer(root.source_id, root.timestamp);
     }
     impl_->record_health(result);
     return result;
   }
 }
 
+void AutomationRuntime::Impl::defer_timer(const std::string_view id, const TimePoint now) {
+  const auto timer = std::ranges::find(state.timers, id, &AutomationTimer::id);
+  if (timer == state.timers.end() || timer->due > now) return;
+  timer->retry_delay = std::clamp(timer->retry_delay * 2, automation_timer_retry_initial,
+                                  automation_timer_retry_limit);
+  // Without room on the clock the deadline itself is out of reach as well.
+  timer->retry_at = automation_time_after(now, timer->retry_delay);
+}
+
 std::vector<AutomationEvent> AutomationRuntime::due_timer_events(TimePoint now) {
   // Pure collection, ordered oldest deadline first. A firing is consumed only
-  // when process() commits its transaction; unprocessed or rejected firings
-  // stay due for the next poll (at-least-once delivery).
+  // when process() commits its transaction. An unprocessed firing stays due for
+  // the next poll, a rejected one until its retry (at-least-once delivery).
   std::vector<std::pair<TimePoint, const AutomationTimer *>> due;
   for (const auto &timer : impl_->state.timers) {
-    if (timer.due > now || due.size() >= max_automation_derived_events) continue;
+    if (timer.wake() > now || due.size() >= max_automation_derived_events) continue;
     due.emplace_back(timer.due, &timer);
   }
   std::ranges::sort(due, {}, &std::pair<TimePoint, const AutomationTimer *>::first);
@@ -165,7 +176,7 @@ bool AutomationRuntime::expire_overlay_overrides(const TimePoint now) {
 std::optional<TimePoint> AutomationRuntime::next_deadline() const noexcept {
   std::optional<TimePoint> result;
   for (const auto &timer : impl_->state.timers)
-    if (!result || timer.due < *result) result = timer.due;
+    if (!result || timer.wake() < *result) result = timer.wake();
   for (const auto &item : impl_->state.overlay_overrides)
     if (item.expires_at && (!result || *item.expires_at < *result)) result = item.expires_at;
   return result;

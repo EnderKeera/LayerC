@@ -74,24 +74,61 @@ ModuleEditOutcome ProfileDocument::edit_visual_value(
   return {ModuleEditStatus::accepted, {}};
 }
 
+namespace {
+
+// Rules name a HID control by its number in the profile, which changes when an
+// edit drops unused controls. Keeps each rule on its control, and a control that
+// only a rule still uses in the profile.
+void keep_rules_on_hid_controls(const core::GameProfile &before, core::GameProfile &after,
+                                std::optional<core::AutomationProfile> &automation) {
+  if (!automation || before.hid_bindings == after.hid_bindings) return;
+  for (auto &definition : automation->automations)
+    for (auto &rule : definition.rules) {
+      if (rule.event != core::AutomationEventKind::input_pressed &&
+          rule.event != core::AutomationEventKind::input_released &&
+          rule.event != core::AutomationEventKind::input_value_changed)
+        continue;
+      for (std::size_t index{}; index < before.hid_bindings.size(); ++index) {
+        if (rule.source_filter != core::hid_source_id(index + 1U)) continue;
+        const auto &control = before.hid_bindings[index];
+        auto kept = std::ranges::find(after.hid_bindings, control.id, &core::HidControlBinding::id);
+        if (kept == after.hid_bindings.end())
+          kept = after.hid_bindings.insert(after.hid_bindings.end(), control);
+        rule.source_filter =
+            core::hid_source_id(static_cast<std::size_t>(kept - after.hid_bindings.begin()) + 1U);
+        break;
+      }
+    }
+}
+
+} // namespace
+
 ModuleEditOutcome
 ProfileDocument::edit_profile_value(const std::function<void(layerc::core::GameProfile &)> &edit,
                                     const layerc::core::CompanionProfile *companion,
                                     const BeforeProfileAccept &before_accept) {
   auto candidate = profile_;
   edit(candidate);
+  auto automation = automation_.profile;
+  keep_rules_on_hid_controls(profile_, candidate, automation);
+  if (automation != automation_.profile && !platform::may_write_primary(automation_.state))
+    return {ModuleEditStatus::blocked, "Repair the automation module first."};
   if (const auto error = core::validate_profile(candidate))
     return {ModuleEditStatus::invalid, profile_error_line(*error)};
   if (candidate == profile_) return {};
   if (visual_.profile && !core::VisualModule::valid(*visual_.profile, candidate))
     return {ModuleEditStatus::invalid, "The edit would invalidate the existing visual module."};
-  if (automation_.profile && !core::AutomationModule::valid(*automation_.profile, candidate))
+  if (automation && !core::AutomationModule::valid(*automation, candidate))
     return {ModuleEditStatus::invalid, "The edit would invalidate the existing automation module."};
   if (companion && !core::CompanionModule::valid(*companion, candidate))
     return {ModuleEditStatus::invalid,
             "The edit would invalidate the read-only Game Bar companion module."};
   if (before_accept)
     if (auto refusal = before_accept()) return {ModuleEditStatus::refused, std::move(*refusal)};
+  if (automation != automation_.profile) {
+    automation_.profile = std::move(automation);
+    mark_automation_edited();
+  }
   profile_ = std::move(candidate);
   return {ModuleEditStatus::accepted, {}};
 }
@@ -121,6 +158,7 @@ ModuleEditOutcome ProfileDocument::edit_profile_and_automation(
   auto profile = profile_;
   auto automation = automation_.profile;
   if (const auto error = edit(profile, automation)) return {ModuleEditStatus::refused, *error};
+  keep_rules_on_hid_controls(profile_, profile, automation);
   if (const auto error = core::validate_profile(profile))
     return {ModuleEditStatus::invalid, error->describe()};
   if (visual_.profile && !core::VisualModule::valid(*visual_.profile, profile))
@@ -341,6 +379,7 @@ ProfileDocument::remove_cooldown(const std::string_view id,
   std::erase_if(candidate.bindings,
                 [&](const auto &binding) { return binding.cooldown_id == removed_id; });
   layerc::core::compact_hid_bindings(candidate);
+  keep_rules_on_hid_controls(profile_, candidate, automation);
   sync_bar_panels(candidate);
   if (visual) erase_visual_assignment(*visual, removed_id);
 

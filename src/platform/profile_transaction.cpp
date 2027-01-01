@@ -250,8 +250,8 @@ std::filesystem::path transaction_root(const ProfileStoreRoots &roots) {
 [[nodiscard]] bool quarantine_transaction(const std::filesystem::path &transaction) {
   for (std::uint64_t attempt{}; attempt < 1'000U; ++attempt) {
     std::error_code error;
-    const auto quarantined =
-        std::filesystem::path(transaction.string() + ".corrupt-" + std::to_string(attempt));
+    auto quarantined = transaction;
+    quarantined += ".corrupt-" + std::to_string(attempt);
     std::filesystem::rename(transaction, quarantined, error);
     if (!error) return true;
   }

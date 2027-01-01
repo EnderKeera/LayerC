@@ -10,6 +10,9 @@
 #include "layerc/platform/profile_transaction.hpp"
 #include "layerc/runtime/daemon_kernel.hpp"
 
+#include <langinfo.h>
+
+#include <clocale>
 #include <cstddef>
 #include <cstdio>
 #include <cstdlib>
@@ -50,6 +53,15 @@ using layerc::core::TimePoint;
                             {"platform_unsupported"},
                             {}});
   return capabilities;
+}
+
+// X draws UTF-8 text only in a UTF-8 locale; in the C locale every character
+// outside ASCII is missing from an overlay. Only the character type changes, so
+// numbers and messages keep their C form.
+void use_utf8_text() {
+  const char *const selected = std::setlocale(LC_CTYPE, "");
+  if (selected != nullptr && std::string_view{::nl_langinfo(CODESET)} == "UTF-8") return;
+  if (std::setlocale(LC_CTYPE, "C.UTF-8") == nullptr) (void)std::setlocale(LC_CTYPE, "C");
 }
 
 void report(const std::vector<std::string> &diagnostics) {
@@ -239,6 +251,7 @@ int main(int argc, char **argv) {
   }
   layerc::daemon::InputOptions input;
   input.selection = *selection;
+  use_utf8_text();
   LinuxDaemon daemon;
   return daemon.run(input);
 }

@@ -49,7 +49,11 @@ std::optional<std::uint16_t> evdev_button_to_mouse_code(const std::uint16_t butt
   }
 }
 
-std::optional<std::uint16_t> evdev_button_to_controller_code(const std::uint16_t button) noexcept {
+std::optional<std::uint16_t> evdev_button_to_controller_code(const std::uint16_t button,
+                                                             const std::uint16_t vendor) noexcept {
+  constexpr std::uint16_t sony = 0x054C;
+  constexpr std::uint16_t nintendo = 0x057E;
+  const bool by_label = vendor != 0 && vendor != sony && vendor != nintendo;
   switch (button) {
   case BTN_DPAD_UP:
     return 1;
@@ -78,9 +82,9 @@ std::optional<std::uint16_t> evdev_button_to_controller_code(const std::uint16_t
   case BTN_EAST:
     return 14;
   case BTN_WEST:
-    return 15;
+    return by_label ? 16 : 15;
   case BTN_NORTH:
-    return 16;
+    return by_label ? 15 : 16;
   case BTN_TL2:
     return 17;
   case BTN_TR2:

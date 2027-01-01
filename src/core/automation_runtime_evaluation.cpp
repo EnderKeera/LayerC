@@ -18,6 +18,8 @@ bool consume_timer_firing(AutomationRuntimeSnapshot &target, const std::string_v
     const auto due = automation_time_after(now, timer->interval);
     if (!due) return false;
     timer->due = *due;
+    timer->retry_at.reset();
+    timer->retry_delay = {};
   } else
     target.timers.erase(timer);
   return true;
@@ -168,7 +170,8 @@ AttemptOutcome AutomationRuntime::Impl::evaluate_event(const AutomationEvent &ro
     stage.fired.insert(fired_key(match.ai, match.ri));
     add_trace(event, match.automation->id, match.rule->id, "condition", "true");
     std::vector<AutomationEffect> candidate;
-    for (const auto &action : match.rule->actions) {
+    for (std::size_t order{}; order < match.rule->actions.size(); ++order) {
+      const auto &action = match.rule->actions[order];
       if (auto exhausted = stage.budget.check()) return *exhausted;
       AutomationEffect effect;
       effect.kind = action.kind;
@@ -179,7 +182,7 @@ AttemptOutcome AutomationRuntime::Impl::evaluate_event(const AutomationEvent &ro
       effect.item_id = action.item_id;
       effect.timestamp = event.timestamp;
       effect.repeating = action.repeating;
-      effect.order = {match.rule->priority, match.ai, match.ri};
+      effect.order = {match.rule->priority, match.ai, match.ri, order};
       for (const auto &[expression, output] : {std::pair{&action.value, &effect.value},
                                                std::pair{&action.secondary, &effect.secondary}}) {
         if (!expression->has_value()) continue;

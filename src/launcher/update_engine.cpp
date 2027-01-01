@@ -260,14 +260,17 @@ read_activation(const InstallLayout &layout) {
 // the next launch.
 void prune(const InstallLayout &layout, const std::string &current,
            const std::optional<std::string> &previous) {
-  const auto running = layout.running_launcher.parent_path().filename().string();
+  const auto running = layout.running_launcher.parent_path().filename();
+  auto parked = running;
+  parked += ".old";
   std::error_code error;
   fs::remove_all(layout.staging_directory(), error);
   for (fs::directory_iterator it(layout.app_directory(), error), end; !error && it != end;
        it.increment(error)) {
-    const auto name = it->path().filename().string();
-    if (name == current || (previous && name == *previous)) continue;
-    if (!running.empty() && (name == running || name == running + ".old")) continue;
+    // Compared as paths: a foreign name need not fit the ANSI code page.
+    const auto name = it->path().filename();
+    if (name == fs::path(current) || (previous && name == fs::path(*previous))) continue;
+    if (!running.empty() && (name == running || name == parked)) continue;
     std::error_code ignored;
     fs::remove_all(it->path(), ignored);
   }
@@ -458,7 +461,7 @@ std::variant<UpdateReport, UpdateError> apply_update_impl(const InstallLayout &l
   fs::create_directories(staging, error);
   if (error)
     return fail(UpdateStage::prepare_staging,
-                "cannot create " + staging.string() + ": " + error.message());
+                "cannot create the staging folder: " + error.message());
 
   const auto plan = core::plan_update(installed ? &installed->manifest : nullptr, target);
   std::vector<std::size_t> download = plan.download;

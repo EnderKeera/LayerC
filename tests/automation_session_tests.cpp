@@ -204,6 +204,97 @@ void test_automation_session_continuous_input() {
          "a momentary sample should report from zero on every accepted sample");
 }
 
+// A stick that snaps back to rest reports it once. That sample must survive the
+// rate limit, or rules keep seeing the old value for good.
+void test_automation_session_sends_held_input() {
+  const auto base = session_base();
+  const std::string axis = "controller:0:leftX";
+  auto now = TimePoint{} + 1s;
+  AutomationSession session(base);
+  (void)session.start(accept_automation(axis_profile(), base), {}, now);
+  const auto count = [&] { return session.runtime()->snapshot().variables.at("count"); };
+  (void)session.input_value_event(axis, 0.0, now);
+  const auto moved = session.input_value_event(axis, 0.9, now);
+  if (!expect(moved.has_value(), "the first change is sent")) return;
+  (void)session.process(*moved);
+  expect(!session.next_deadline(now, {}), "nothing is held yet");
+
+  expect(!session.input_value_event(axis, 0.5, now + 2ms) &&
+             !session.input_value_event(axis, 0.0, now + 4ms),
+         "samples inside the rate limit are held");
+  const auto due = session.next_deadline(now + 4ms, {});
+  if (!expect(due == now + 16ms, "a held sample schedules the end of the rate limit")) return;
+  (void)session.poll(now + 10ms);
+  expect(count() == AutomationValue(std::int64_t{1}), "a held sample keeps to the rate limit");
+  (void)session.poll(*due);
+  expect(count() == AutomationValue(std::int64_t{2}) &&
+             session.runtime()->edges().input_values.at(axis) == 0.0,
+         "only the newest held sample is sent");
+  expect(!session.next_deadline(*due, {}), "nothing is left to send");
+}
+
+// Input between two polls must not hide that a cooldown became ready.
+void test_automation_session_reports_ready_before_input() {
+  const auto base = session_base();
+  const auto start = TimePoint{} + 1s;
+  auto profile = counting_profile();
+  auto &rule = profile.automations.front().rules.front();
+  rule.event = AutomationEventKind::cooldown_ready;
+  const auto validated = accept_automation(profile, base);
+  const auto count = [](const AutomationSession &session) {
+    return session.runtime()->snapshot().variables.at("count");
+  };
+  const AutomationValue once(std::int64_t{1});
+
+  AutomationSession pressed(base);
+  (void)pressed.start(validated, {}, start);
+  (void)pressed.trigger("dash", start);
+  (void)pressed.process(
+      AutomationSession::event(AutomationEventKind::input_pressed, "keyboard:1", start + 6s));
+  expect(count(pressed) == once, "an unrelated press reports the ready cooldown first");
+  (void)pressed.poll(start + 7s);
+  expect(count(pressed) == once, "the next poll does not report it again");
+
+  AutomationSession triggered(base);
+  (void)triggered.start(validated, {}, start);
+  (void)triggered.trigger("dash", start);
+  expect(!triggered.trigger("dash", start + 6s).triggered.empty() && count(triggered) == once,
+         "triggering a cooldown again reports that it was ready");
+}
+
+// A rule's actions run in the order it lists them, whatever they act on.
+void test_automation_session_applies_actions_in_order() {
+  const auto base = session_base();
+  const auto now = TimePoint{} + 1s;
+  auto profile = counting_profile();
+  auto &rule = profile.automations.front().rules.front();
+  rule.event = AutomationEventKind::input_pressed;
+  rule.source_filter.clear();
+  const auto run = [&](std::vector<AutomationAction> actions) {
+    rule.actions = std::move(actions);
+    std::vector<AutomationActionKind> order;
+    AutomationRuntime runtime(accept_automation(profile, base), {}, {}, [] { return TimePoint{}; });
+    const auto result = runtime.process(
+        AutomationSession::event(AutomationEventKind::input_pressed, "keyboard:1", now));
+    for (const auto &effect : result.effects) order.push_back(effect.kind);
+    return order;
+  };
+  const AutomationAction count{.kind = AutomationActionKind::increment_variable,
+                               .target = "count",
+                               .value = expr::literal(AutomationValue(std::int64_t{1}))};
+  const AutomationAction timer{.kind = AutomationActionKind::create_timer,
+                               .target = "timer",
+                               .value = expr::literal(AutomationValue(DurationValue{1s}))};
+  const AutomationAction dash{.kind = AutomationActionKind::trigger_cooldown, .target = "dash"};
+  using enum AutomationActionKind;
+  expect(run({count, timer, dash}) ==
+             std::vector{increment_variable, create_timer, trigger_cooldown},
+         "a rule's actions are committed in its order");
+  expect(run({dash, timer, count}) ==
+             std::vector{trigger_cooldown, create_timer, increment_variable},
+         "the reverse order is kept as well");
+}
+
 // Rule source filters match these ids byte for byte, and stored automation
 // profiles carry them, so the spellings are fixed.
 void test_automation_input_source_ids() {

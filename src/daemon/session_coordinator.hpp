@@ -39,6 +39,8 @@ public:
 
 private:
   [[nodiscard]] bool layerc_process(DWORD process_id) const;
+  void retire_sessions(const std::function<bool(const Session &)> &ended,
+                       layerc::core::TimePoint now);
   // `removed` tells whether the store was read and no longer has a profile that
   // is not loaded.
   void reconcile_profile_sources(std::vector<ProfileSource> loaded,

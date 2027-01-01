@@ -59,6 +59,8 @@ public:
     std::array<char, 256> name{};
     if (::ioctl(fd, EVIOCGNAME(name.size()), name.data()) >= 0)
       bits.name.assign(name.data(), ::strnlen(name.data(), name.size()));
+    input_id id{};
+    if (::ioctl(fd, EVIOCGID, &id) >= 0) bits.vendor = id.vendor;
     return 0;
   }
   int key_state(const int fd, std::bitset<KEY_CNT> &down) override {
@@ -236,7 +238,7 @@ struct EvdevInputSource::Impl {
       if (const auto mouse = evdev_button_to_mouse_code(code))
         return core::InputToken{core::InputDevice::mouse, *mouse, 0};
     if (device.info.classes.gamepad)
-      if (const auto controller = evdev_button_to_controller_code(code))
+      if (const auto controller = evdev_button_to_controller_code(code, device.bits.vendor))
         return core::InputToken{core::InputDevice::controller, *controller,
                                 *device.info.controller_index};
     if (device.info.classes.keyboard && code < BTN_MISC)

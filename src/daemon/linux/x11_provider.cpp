@@ -15,6 +15,7 @@ public:
   // frame, Damage object and read limit.
   bool start() override { return session_.refresh_surface(); }
   void stop() noexcept override { session_.stop(); }
+  bool failed() const noexcept override { return false; } // start() tries again
   void set_quality(layerc::core::CaptureQuality quality) noexcept override {
     session_.set_quality(quality);
   }

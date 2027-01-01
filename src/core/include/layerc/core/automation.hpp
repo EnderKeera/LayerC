@@ -554,25 +554,43 @@ struct AutomationTimer {
   TimePoint due{};
   Milliseconds interval{};
   bool repeating{};
+  // Set while a firing could not commit. The firing stays due, but is offered
+  // again only from retry_at, with the delay doubling on each failure.
+  std::optional<TimePoint> retry_at{};
+  Milliseconds retry_delay{};
+
+  // When this timer next needs attention: its deadline, or its next retry.
+  [[nodiscard]] TimePoint wake() const noexcept {
+    return retry_at ? std::max(due, *retry_at) : due;
+  }
 };
+
+inline constexpr Milliseconds automation_timer_retry_initial{50};
+inline constexpr Milliseconds automation_timer_retry_limit{5'000};
 
 struct EffectOrder {
   std::int32_t priority{};
   std::size_t automation_order{};
   std::size_t rule_order{};
+  std::size_t action_order{};
 
   bool operator==(const EffectOrder &) const = default;
+  [[nodiscard]] constexpr bool same_rule(const EffectOrder &other) const noexcept {
+    return priority == other.priority && automation_order == other.automation_order &&
+           rule_order == other.rule_order;
+  }
 };
 
-// Canonical winner ordering: highest priority wins, ties break by automation
-// order, then rule order. Shared by runtime effects and overlay overrides so
+// Canonical winner ordering: highest priority wins, ties break by automation,
+// rule and action order. Shared by runtime effects and overlay overrides so
 // platforms cannot pick different winners for equal-priority rules.
 [[nodiscard]] constexpr bool effect_order_precedes(const EffectOrder &left,
                                                    const EffectOrder &right) noexcept {
   if (left.priority != right.priority) return left.priority > right.priority;
   if (left.automation_order != right.automation_order)
     return left.automation_order < right.automation_order;
-  return left.rule_order < right.rule_order;
+  if (left.rule_order != right.rule_order) return left.rule_order < right.rule_order;
+  return left.action_order < right.action_order;
 }
 
 struct OverlayPropertyOverride {
@@ -749,6 +767,8 @@ struct AutomationSessionEdges {
   std::map<std::string, bool, std::less<>> group_ready;
   std::map<std::string, double, std::less<>> input_values;
   std::map<std::string, TimePoint, std::less<>> input_emitted;
+  // The newest value the event rate limit held back, sent once it allows.
+  std::map<std::string, double, std::less<>> input_pending;
 };
 
 // An AutomationProfile the canonical validator accepted against its base

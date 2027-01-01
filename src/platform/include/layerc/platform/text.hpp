@@ -26,6 +26,11 @@ namespace layerc::platform {
 // invalid UTF-8. One owner — do not reimplement per module.
 [[nodiscard]] std::optional<std::string> path_to_utf8(const std::filesystem::path &path);
 [[nodiscard]] std::optional<std::filesystem::path> path_from_utf8(std::string_view text);
+// For messages. std::filesystem::path::string() yields the ANSI code page on
+// Windows, and throws for a name that code page cannot spell.
+[[nodiscard]] inline std::string path_for_display(const std::filesystem::path &path) {
+  return path_to_utf8(path).value_or("(path unavailable)");
+}
 
 // std::from_chars has no wide overload. Numeric text is ASCII, so narrowing is
 // exact once every non-ASCII code unit has been rejected.

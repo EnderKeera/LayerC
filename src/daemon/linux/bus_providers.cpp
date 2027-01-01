@@ -148,12 +148,13 @@ struct BusProviders::Impl::Session final : VisualCaptureSession {
     fault.clear();
     previous.reset();
   }
+  bool failed() const noexcept override { return !fault.empty(); }
   void invalidate(std::string reason) {
 #ifdef LAYERC_HAVE_PIPEWIRE
     pipewire.stop();
 #endif
     portal.stop();
-    fault = std::move(reason); // sticky until configuration or demand changes
+    fault = std::move(reason); // sticky until a reload or a demand change
   }
   void set_quality(core::CaptureQuality quality) noexcept override {
 #ifdef LAYERC_HAVE_PIPEWIRE
@@ -272,7 +273,10 @@ void BusProviders::configure(bool tracking, std::string_view desktop, bool confi
   }
   if (configuration_changed) {
     host.kwin.set_wanted(false);
-    for (auto *session : host.captures) session->stop();
+    // A reload is how the user retries. A capture that works goes on, because a
+    // new one could ask for consent again after every saved edit.
+    for (auto *session : host.captures)
+      if (session->failed()) session->stop();
   }
   host.tracking = true;
   host.close_at.reset();

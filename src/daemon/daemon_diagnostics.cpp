@@ -134,8 +134,9 @@ std::string DaemonApp::runtime_diagnostics_json() const {
   for (const auto &entry : session_registry_.sessions) {
     const auto source =
         std::ranges::find(session_registry_.sources, entry->source_key, &ProfileSource::key);
-    const auto label =
-        source == session_registry_.sources.end() ? entry->source_key : source->path.string();
+    const auto label = source == session_registry_.sources.end()
+                           ? entry->source_key
+                           : layerc::platform::path_for_display(source->path);
     for (auto &line : entry->automation.health().lines(label))
       diagnostics.automation_faults.push_back(std::move(line));
   }

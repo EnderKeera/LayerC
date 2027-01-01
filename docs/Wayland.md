@@ -254,6 +254,9 @@ position and size. `dpi = 96`, `buffer_scale = wl_output.scale`.
   pairs on codes 6 and 7.
 - Gamepad buttons use the controller code space the Windows daemon publishes,
   so profiles stay portable.
+  Linux names the upper and left buttons by position, but most drivers report
+  the printed letter. X and Y therefore follow the letter on every pad except
+  those of Sony and Nintendo, which follow the position.
 - Reasons: `evdev_not_enabled`, `evdev_permission_denied` (with the `input`
   group hint), `evdev_no_keyboard`, `evdev_no_mouse`, `evdev_no_gamepad`
   (limited to the classes a profile needs), `evdev_device_unavailable`,
@@ -275,13 +278,17 @@ position and size. `dpi = 96`, `buffer_scale = wl_output.scale`.
   `$XDG_DATA_HOME/layerc/state/screencast.json` through the durable write
   helper and replaced with every new token.
 - A user cancel/deny marks capture unavailable (`portal_denied`) until the
-  next configuration or demand change; there is no retry loop.
+  next reload or demand change; there is no retry loop. A reload keeps a
+  capture that works, so saving a profile never asks for consent again.
 - PipeWire: demanded streams hold balanced `pw_init`/`pw_deinit` leases; the
   last stream releases library resources. A `pw_loop` is driven from the main
   loop (`pw_loop_get_fd` + `pw_loop_iterate(loop, 0)`), with
   `pw_context_connect_fd` on the portal fd and one `pw_stream` per session
   negotiating BGRx/BGRA/RGBx/RGBA with `MemPtr`/`MemFd` buffers (no DMA-BUF in
   V2.7), converted into `capture::CaptureFrame` honouring `CaptureQuality`.
+  The stream keeps its newest buffer: a source sends nothing while its picture
+  is still, so the last frame stays valid as long as the stream is streaming. A
+  picture that arrives before the next sample is due is converted at that sample.
   Native capture requires PipeWire 1.2 or later to disable every data-loop
   thread; older runtimes report `pipewire_version_requires_1_2`. The private
   context uses the null configuration and explicitly loaded local modules;

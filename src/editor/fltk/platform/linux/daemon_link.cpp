@@ -114,10 +114,15 @@ DaemonStatus query_daemon_status() {
   namespace runtime = layerc::runtime;
   DaemonStatus status;
   std::string error;
+  // The editor waits for this answer, so the limit is shorter than a command's.
+  constexpr std::chrono::seconds limit{2};
+  const auto asked = std::chrono::steady_clock::now();
   const auto response = control::control_roundtrip(
-      control::encode_control_request(control::ControlCommand::status), error);
+      control::encode_control_request(control::ControlCommand::status), error, limit);
   if (!response) {
     status.socket_missing = daemon_socket_absent();
+    // Every other failure comes back before the limit.
+    status.unanswered = std::chrono::steady_clock::now() - asked >= limit;
     status.error = std::move(error);
     return status;
   }

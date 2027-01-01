@@ -45,6 +45,14 @@ HANDLE cancellable_thread_handle(const NativeHandle handle) noexcept {
 
 using layerc::platform::OwnedHandle;
 
+// GetTickCount64 counts the machine's sleep, which would end every helper on
+// resume for making no progress.
+std::uint64_t awake_milliseconds() noexcept {
+  ULONGLONG ticks{};
+  (void)QueryUnbiasedInterruptTime(&ticks);
+  return ticks / 10'000U;
+}
+
 class OwnedLocalMemory {
 public:
   explicit OwnedLocalMemory(const HLOCAL value) : value_(value) {}
@@ -279,7 +287,7 @@ bool IsolatedProtocolClient::exchange_configuration(const HANDLE pipe,
     return false;
   }
   applied_revision = configuration.sequence;
-  last_progress_ms.store(GetTickCount64(), std::memory_order_release);
+  last_progress_ms.store(awake_milliseconds(), std::memory_order_release);
   return true;
 }
 
@@ -318,7 +326,7 @@ bool IsolatedProtocolClient::poll_snapshot(const HANDLE pipe, std::uint64_t &pac
     latest_ = std::move(snapshot);
     if (snapshot_event != nullptr) SetEvent(snapshot_event);
   }
-  last_progress_ms.store(GetTickCount64(), std::memory_order_release);
+  last_progress_ms.store(awake_milliseconds(), std::memory_order_release);
   return true;
 }
 
@@ -352,7 +360,7 @@ void IsolatedVisualWorker::start() {
   if (thread_.joinable()) return;
   stopping_.store(false, std::memory_order_release);
   quarantined_.store(false, std::memory_order_release);
-  last_progress_ms_.store(GetTickCount64(), std::memory_order_release);
+  last_progress_ms_.store(awake_milliseconds(), std::memory_order_release);
   thread_ = std::thread(&IsolatedVisualWorker::run, this);
 }
 
@@ -361,7 +369,12 @@ void IsolatedVisualWorker::stop() noexcept {
   wake_.notify_all();
   helper_.terminate(ERROR_OPERATION_ABORTED);
   if (thread_.joinable()) {
-    (void)CancelSynchronousIo(cancellable_thread_handle(thread_.native_handle()));
+    // Once may be too early: the worker can still be on its way into a blocking
+    // pipe call, with no other end left to complete it.
+    const HANDLE thread = cancellable_thread_handle(thread_.native_handle());
+    do {
+      (void)CancelSynchronousIo(thread);
+    } while (WaitForSingleObject(thread, 10) == WAIT_TIMEOUT);
     thread_.join();
   }
   running_.store(false, std::memory_order_release);
@@ -383,7 +396,7 @@ void IsolatedVisualWorker::maintain() {
   if (!running_.load(std::memory_order_acquire) || quarantined_.load(std::memory_order_acquire))
     return;
   const auto last = last_progress_ms_.load(std::memory_order_acquire);
-  if (GetTickCount64() - last <= isolated_visual_watchdog_ms) return;
+  if (awake_milliseconds() - last <= isolated_visual_watchdog_ms) return;
   {
     const std::scoped_lock lock(mutex_);
     last_error_ = "isolated visual helper made no progress for two seconds";
@@ -429,12 +442,16 @@ void IsolatedVisualWorker::run() {
   running_.store(true, std::memory_order_release);
   while (!stopping_.load(std::memory_order_acquire)) {
     std::string error;
+    const auto launched = awake_milliseconds();
     if (run_helper(error) || stopping_.load(std::memory_order_acquire)) break;
     {
       const std::scoped_lock lock(mutex_);
       last_error_ = std::move(error);
     }
     client_.clear_snapshot();
+    // Two faults in a row quarantine the helper, not two in one long session.
+    if (awake_milliseconds() - launched >= isolated_visual_stable_ms)
+      fault_count_.store(0, std::memory_order_release);
     const auto faults = fault_count_.fetch_add(1, std::memory_order_acq_rel) + 1U;
     if (faults >= 2) {
       quarantined_.store(true, std::memory_order_release);
@@ -444,7 +461,7 @@ void IsolatedVisualWorker::run() {
     std::unique_lock lock(mutex_);
     wake_.wait_for(lock, std::chrono::seconds(1),
                    [&] { return stopping_.load(std::memory_order_acquire); });
-    last_progress_ms_.store(GetTickCount64(), std::memory_order_release);
+    last_progress_ms_.store(awake_milliseconds(), std::memory_order_release);
   }
   running_.store(false, std::memory_order_release);
 }

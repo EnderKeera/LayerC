@@ -9,7 +9,9 @@ namespace layerc::daemon {
 struct IsolatedVisualWorkerTestAccess {
   static std::unique_ptr<IsolatedVisualWorker> stalled() {
     auto worker = std::make_unique<IsolatedVisualWorker>(nullptr);
-    worker->last_progress_ms_.store(GetTickCount64());
+    ULONGLONG awake{}; // the worker's own clock, in 100 ns units
+    (void)QueryUnbiasedInterruptTime(&awake);
+    worker->last_progress_ms_.store(awake / 10'000U);
     worker->running_.store(true);
     return worker;
   }
@@ -284,6 +286,39 @@ void retired_profiles_take_their_state_along() {
                stored.values.at("count") == AutomationValue(std::int64_t{40}),
            "the second owner starts from its own state and keeps it");
   }
+}
+
+// A stopping session's last rules reach every other session, so none may be
+// missing from the list while the others retire.
+void several_profiles_retire_in_one_reload() {
+  TempDirectory temp("LayerC-owner-several");
+  const ScopedEnvironment store_root("LAYERC_PROFILE_DIR", temp.path());
+  if (!expect(store_root.applied(), "several profiles use a disposable store")) return;
+  const auto path_of = [&](const std::string &id) { return temp.path() / (id + ".json"); };
+  for (const std::string id : {"first", "kept", "last"})
+    if (!expect(layerc::platform::write_profile_bundle(path_of(id), stored_profile(id),
+                                                       std::nullopt, stopping_automation(id))
+                    .ok(),
+                "a profile with a stopping rule is stored"))
+      return;
+  OwnerFixture fixture;
+  SessionCoordinator coordinator(fixture.sessions, fixture.live, fixture.overlays, fixture.input,
+                                 fixture.captures, fixture.automation, fixture.companion, fixture);
+  coordinator.reload_profiles();
+  (void)fixture.automation.reconcile({});
+  if (!expect(fixture.sessions.sessions.size() == 3, "every profile runs")) return;
+  for (const std::string id : {"first", "last"})
+    expect(layerc::platform::commit_profile_transaction(
+               temp.path(),
+               [&](std::vector<layerc::platform::ProfileFileMutation> &mutations) {
+                 return layerc::platform::plan_profile_deletion(path_of(id), mutations);
+               })
+               .ok(),
+           "a profile on each side of the kept one is deleted");
+  coordinator.reload_profiles();
+  expect(fixture.sessions.sessions.size() == 1 &&
+             fixture.sessions.sessions.front()->automation.profile().id == "kept",
+         "only the kept profile goes on");
 }
 
 namespace {

@@ -116,6 +116,7 @@ export function fakeGlobal(windows) {
     const display = new Signals();
     return {
         display,
+        stage: {},
         windows,
         get_window_actors() {
             return this.windows.map(window => ({get_meta_window: () => window}));

@@ -228,6 +228,37 @@ void node_fields_and_removal() {
          "deleting the last rule removes the automation and the empty module");
 }
 
+void changing_the_action_kind_drops_its_old_arguments() {
+  const auto profile = base_profile();
+  std::optional<AutomationProfile> graph;
+  (void)add_automation_preset(profile, graph, AutomationPreset::repeating_session_timer);
+  const AutomationSelection action{0, 0, 0};
+  const auto index_of = [](const AutomationActionKind kind) {
+    return static_cast<int>(
+        std::ranges::find(automation_action_specs, kind, &AutomationActionSpec::kind) -
+        automation_action_specs.begin());
+  };
+  auto &stored = graph->automations[0].rules[0].actions[0];
+  stored.kind = AutomationActionKind::set_overlay_override;
+  stored.name = "pulse";
+  stored.property = "visible";
+  stored.item_id = "item";
+  stored.value = expr::literal(AutomationValue(true));
+  stored.secondary = expr::literal(AutomationValue(DurationValue{Milliseconds(500)}));
+  auto fields = automation_node_fields(*graph, action);
+  fields.action_kind_index = index_of(AutomationActionKind::trigger_cooldown);
+  fields.target = profile.cooldowns.front().id;
+  fields.repeating = false;
+  expect(!apply_automation_node_fields(*graph, action, fields, false), "the new kind is accepted");
+  const auto &changed = graph->automations[0].rules[0].actions[0];
+  expect(changed.kind == AutomationActionKind::trigger_cooldown && !changed.value &&
+             !changed.secondary && changed.name.empty() && changed.property.empty() &&
+             changed.item_id.empty(),
+         "no argument of the former kind is left behind");
+  expect(validate_automation_profile(*graph, profile).message.empty(),
+         "the changed action can be saved");
+}
+
 void json_error_location() {
   const std::string source = "{\n  \"naïve\": tru\n}";
   const auto parsed = parse_automation_profile_json(source, base_profile());
@@ -939,6 +970,7 @@ void simulator_event_bounds() {
 
 LAYERC_TEST_MAIN(LAYERC_TEST_CASE(presets_and_palette), LAYERC_TEST_CASE(preset_content),
                  LAYERC_TEST_CASE(palette_content), LAYERC_TEST_CASE(node_fields_and_removal),
+                 LAYERC_TEST_CASE(changing_the_action_kind_drops_its_old_arguments),
                  LAYERC_TEST_CASE(json_error_location), LAYERC_TEST_CASE(simulator_replay),
                  LAYERC_TEST_CASE(simulator_empty_loaded_trace),
                  LAYERC_TEST_CASE(simulator_timer_ordering),
