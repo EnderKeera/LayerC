@@ -140,6 +140,16 @@ void CooldownPage::place_list(const int x, const int y, const int width, const i
   remove_reason_->resize(left, reason_top, button_width, std::max(0, bottom - reason_top));
 }
 
+int CooldownPage::binding_text_width() const {
+  return kit::field_text_width(*binding_, binding_->value());
+}
+
+bool CooldownPage::binding_row_stale() const {
+  if (!shown(cooldown_fields_)) return false;
+  const int floor_w = std::max(kit::scaled(binding_field_floor), binding_text_width());
+  return (binding_room_ < floor_w) != binding_wrapped_;
+}
+
 void CooldownPage::place_fields(RowFlow &flow) {
   flow.heading(timing_heading_);
   flow.label_column({cooldown_name_, duration_, active_duration_, binding_, cooldown_id_, charges_,
@@ -165,8 +175,17 @@ void CooldownPage::place_fields(RowFlow &flow) {
   const int key_w = button_w(capture_key_, 100);
   const int hid_w = shown(capture_hid_) ? button_w(capture_hid_, 60) : 0;
   const int buttons_w = key_w + hid_w + (hid_w > 0 ? button_gap : 0);
-  if (!capture_buttons_wrap(flow.width(), flow.label_width(), buttons_w, button_gap,
-                            kit::scaled(binding_field_floor))) {
+  // The buttons also leave the row when the field would cut its keys off. The
+  // window's minimum width does not follow the keys, so its measure skips them.
+  const int floor_w =
+      std::max(kit::scaled(binding_field_floor), flow.messages() ? binding_text_width() : 0);
+  const bool wrap =
+      capture_buttons_wrap(flow.width(), flow.label_width(), buttons_w, button_gap, floor_w);
+  if (flow.commit()) {
+    binding_room_ = flow.width() - flow.label_width() - buttons_w - button_gap;
+    binding_wrapped_ = wrap;
+  }
+  if (!wrap) {
     flow.row_with_buttons(binding_, {{capture_key_, key_w}, {capture_hid_, hid_w}});
   } else {
     flow.row(binding_);

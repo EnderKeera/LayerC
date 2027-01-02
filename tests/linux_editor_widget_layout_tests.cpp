@@ -1132,6 +1132,56 @@ void passing_messages_keep_the_minimum_width() {
          "a standing warning leaves the stacked height alone");
 }
 
+void binding_field_shows_its_keys_whole() {
+  MainWindow main;
+  auto &app = main.app;
+  auto *binding = Access::binding_output(app);
+  auto *capture = Access::capture_key_button(app);
+  constexpr core::InputToken key_e{core::InputDevice::keyboard, 0x12, 0};
+  constexpr core::InputToken left_shift{core::InputDevice::keyboard, 0x2A, 0};
+  constexpr core::InputToken left_ctrl{core::InputDevice::keyboard, 0x1D, 0};
+  const auto bind = [&](const core::InputChord &chord) {
+    const std::string cooldown = app.session.document().profile().cooldowns.front().id;
+    expect(!app.session.edit([&](core::GameProfile &profile) {
+      std::erase_if(profile.bindings,
+                    [&](const auto &item) { return item.cooldown_id == cooldown; });
+      profile.bindings.push_back({.cooldown_id = cooldown, .chord = chord});
+      return std::optional<std::string>{};
+    }),
+           "the fixture's keys are stored");
+    app.refresh();
+    (void)main.settle();
+  };
+  const auto whole = [&] {
+    return binding->w() >= editor::kit::field_text_width(*binding, binding->value());
+  };
+  const auto beside = [&] { return capture->y() == binding->y(); };
+
+  // The narrowest window with three slots leaves the least room for the field.
+  main.window.size(editor::kit::metric(editor::kit::Metric::preview_from), main.window.h());
+  (void)main.settle();
+  bind({{key_e}});
+  const int stacked = main.window.stacked_height();
+  expect(whole() && beside(), "a single key keeps Capture key on its row");
+  bind({{left_shift, key_e}});
+  expect(whole(), "Left Shift + E shows its last key in the narrowest three slots");
+  bind({{left_ctrl, left_shift, key_e}});
+  expect(whole() && capture->y() >= binding->y() + binding->h() &&
+             capture->x() + capture->w() <= binding->x() + binding->w(),
+         "a longer chord takes the row and moves Capture key under it");
+  expect(main.window.stacked_height() == stacked, "the keys leave the minimum width alone");
+
+  // Resizing decides again, and so do other keys.
+  main.window.size(editor::main_opening_size().w, main.window.h());
+  (void)main.settle();
+  expect(whole() && beside(), "the opening width has room for the chord and Capture key");
+  main.window.size(editor::kit::metric(editor::kit::Metric::preview_from), main.window.h());
+  (void)main.settle();
+  expect(whole() && !beside(), "narrowing the window moves Capture key down again");
+  bind({{key_e}});
+  expect(whole() && beside(), "a short key brings Capture key back beside it");
+}
+
 void hiding_the_bar_text_keeps_the_settings_row() {
   MainWindow main;
   auto &app = main.app;

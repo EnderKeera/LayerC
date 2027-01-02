@@ -557,9 +557,11 @@ the File menu, Undo and Redo in the Edit menu.
   then why Detach is.
 
 Fields stop at `win-field-cap` (480), except that a full row in the timing or
-look slot ends where the paired fields beside it do; the timing label is `win-timing-label`
-(84); the status strip is `win-status-strip` (28) at the bottom. Single-line
-edits center their text vertically, and row labels share the row height
+look slot ends where the paired fields beside it do. Capture key and HID move
+under the Binding field when they would leave it too little room for its keys.
+The timing label is `win-timing-label` (84); the status strip is
+`win-status-strip` (28) at the bottom. Single-line edits center their text
+vertically, and row labels share the row height
 (`kit::RowLabel`; `DialogLayout::row_label` in LayerC Calibration). The error
 line under a number field or a text field (`kit::FieldError`) takes room only
 while it shows. A caption above a

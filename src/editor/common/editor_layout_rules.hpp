@@ -17,9 +17,9 @@ inline constexpr int main_client_min_height = 560;
   return std::min(work_width, narrow_height <= work_height ? narrow_width : wide_width);
 }
 
-// The binding field keeps the editor-shell minimum (logical 60 px). Capture key
-// (and HID) stay on the binding row unless that would push the field below it,
-// which is the only case where they used to overlap the binding.
+// The binding field keeps the editor-shell minimum (logical 60 px), or the width
+// of the keys it shows. Capture key (and HID) stay on the binding row unless
+// that would push the field below it and cut the keys off.
 inline constexpr int binding_field_floor = 60;
 
 // All arguments are device pixels at the current scale.
