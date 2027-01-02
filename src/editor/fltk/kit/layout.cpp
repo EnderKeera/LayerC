@@ -13,6 +13,7 @@
 #include <FL/fl_draw.H>
 
 #include <algorithm>
+#include <cmath>
 #include <utility>
 
 namespace layerc::editor::kit {
@@ -65,6 +66,12 @@ int text_width(const char *label) {
 int wrapped_height(const char *text, int width) {
   width = std::max(1, width);
   return measure(text, width, 0);
+}
+
+int field_text_width(const Fl_Input_ &field, const char *text) {
+  // FLTK starts the text 1 px inside its box; keep the same free at its end.
+  fl_font(field.textfont(), field.textsize());
+  return static_cast<int>(std::ceil(fl_width(text))) + Fl::box_dw(field.box()) + 2;
 }
 
 int field_text_height(const Fl_Input_ &field, const char *text, const int width) {

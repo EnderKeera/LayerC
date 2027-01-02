@@ -284,7 +284,8 @@ void EditorApp::refresh_forms() {
                             cooldown_groups_shown_ && cooldown_page_->fields_group()->h() == 0;
   const bool stale_visual =
       visual && visual->group() && cooldown_groups_shown_ && visual->group()->h() == 0;
-  if (stale_fields || stale_visual) relayout_main();
+  const bool stale_binding = cooldown_page_ && cooldown_page_->binding_row_stale();
+  if (stale_fields || stale_visual || stale_binding) relayout_main();
   StatusKind modules_kind = StatusKind::information;
   std::string modules = "Modules and unsupported bindings are preserved.";
   const auto &document = session.document();

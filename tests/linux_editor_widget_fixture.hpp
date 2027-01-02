@@ -229,6 +229,7 @@ void saved_advanced_view_opens_over_the_first_height();
 void text_size_cycles_return_the_window();
 void text_size_cycle_returns_the_shortcuts_window();
 void passing_messages_keep_the_minimum_width();
+void binding_field_shows_its_keys_whole();
 void hiding_the_bar_text_keeps_the_settings_row();
 void plain_letters_are_not_access_keys();
 void hidden_controls_pass_the_focus_on();

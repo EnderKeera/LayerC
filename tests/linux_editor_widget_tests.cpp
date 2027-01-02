@@ -1490,6 +1490,7 @@ int main() {
        LAYERC_TEST_CASE(text_size_cycles_return_the_window),
        LAYERC_TEST_CASE(text_size_cycle_returns_the_shortcuts_window),
        LAYERC_TEST_CASE(passing_messages_keep_the_minimum_width),
+       LAYERC_TEST_CASE(binding_field_shows_its_keys_whole),
        LAYERC_TEST_CASE(hiding_the_bar_text_keeps_the_settings_row),
        LAYERC_TEST_CASE(plain_letters_are_not_access_keys),
        LAYERC_TEST_CASE(hidden_controls_pass_the_focus_on),
