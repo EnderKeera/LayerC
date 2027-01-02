@@ -780,5 +780,6 @@ treating the list as a required reading stack.
 LayerC is free software under the [GNU General Public License](LICENSE),
 version 3 or any later version. [`LICENSE-EXCEPTION.txt`](LICENSE-EXCEPTION.txt)
 additionally permits combining it with Microsoft's Xbox Game Bar SDK, which the
-optional Game Bar widget needs. Vendored components keep their own licenses;
+optional Game Bar widget needs, and with the Visual C++ runtime files that the
+Windows packages carry. Vendored components keep their own licenses;
 [`REUSE.toml`](REUSE.toml) records the license of every file.

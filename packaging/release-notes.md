@@ -86,8 +86,9 @@ your existing profiles, so you do not need to export them. Back up
 ## Licence and downloads
 
 LayerC is licensed under GPL-3.0-or-later with an additional permission for the
-Xbox Game Bar SDK. See the licence files in the package. To check a package's
-build provenance, run `gh attestation verify <package> -R EnderKeera/LayerC`.
+Xbox Game Bar SDK and the Visual C++ runtime. See the licence files in the
+package. To check a package's build provenance, run
+`gh attestation verify <package> -R EnderKeera/LayerC`.
 Report security issues privately as described in `SECURITY.md`.
 
 ## Known limitations

@@ -15,8 +15,13 @@ GNU General Public License continues to apply to every part of the resulting
 work other than that library. The Corresponding Source for a non-source form of
 such a combination need not include the source code of that library.
 
+The same permission, on the same conditions, covers the Microsoft Visual C++
+runtime libraries that Microsoft licenses for redistribution with programs built
+by Visual Studio (such as msvcp140.dll, vcruntime140.dll and vcruntime140_1.dll),
+including when they are conveyed together with LayerC.
+
 This permission covers only material whose copyright holders have given it. It
-does not change the terms of the Microsoft library itself, or of the
+does not change the terms of the Microsoft libraries themselves, or of the
 third-party components listed in THIRD_PARTY_NOTICES.md.
 
 If you modify LayerC, you may extend this permission to your version, but you

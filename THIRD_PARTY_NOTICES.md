@@ -14,8 +14,9 @@ files under `licenses/miniz/` in the Windows ZIP and under
 See `third_party/fltk/UPSTREAM.md` for the pinned release archive, commit and
 per-file SHA-256 values. `third_party/fltk/COPYING` contains the GNU Library
 General Public License, version 2, with the FLTK exception permitting static
-linking. The unmodified snapshot also retains upstream bundled image
-libraries and their notices in `jpeg/`, `png/` and `zlib/`.
+linking. The snapshot is unmodified except for the changes that `UPSTREAM.md`
+records. It also retains upstream bundled image libraries and their notices in
+`jpeg/`, `png/` and `zlib/`.
 
 The Windows `layere.exe` statically links only the base FLTK library, without
 OpenGL or the image libraries. Native Linux uses the distribution's
@@ -98,6 +99,29 @@ For `text-input-unstable-v3.xml`:
     ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF
     THIS SOFTWARE.
 
+## Wayland protocols in `layerd`
+
+Linux builds with Wayland support compile client code that `wayland-scanner`
+generates from these protocol files.
+
+From the vendored `third_party/wayland-protocols/`, for
+`wlr-layer-shell-unstable-v1.xml`:
+
+    Copyright © 2017 Drew DeVault
+
+and for `wlr-foreign-toplevel-management-unstable-v1.xml`:
+
+    Copyright © 2018 Ilia Bozhinov
+
+both under the same permission notice as `text-input-unstable-v3.xml` above.
+
+From the system wayland-protocols, `xdg-shell.xml`, whose notice is above, and
+`xdg-output-unstable-v1.xml`:
+
+    Copyright © 2017 Red Hat Inc.
+
+under the same permission notice as `xdg-shell.xml`.
+
 ## Microsoft Xbox Game Bar SDK
 
 Only the optional Game Bar MSIX contains files from the
@@ -112,4 +136,4 @@ Windows packages built with MSVC carry unmodified copies of `msvcp140.dll`,
 `vcruntime140.dll` and `vcruntime140_1.dll` from the redistributable folder of
 the Visual Studio that built them. Microsoft owns them and licenses them for
 redistribution with programs built by Visual Studio; LayerC's license does not
-apply to them.
+apply to them. `LICENSE-EXCEPTION.txt` permits combining LayerC with them.
