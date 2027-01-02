@@ -1,0 +1,38 @@
+labels:
+  - enhancement
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Share a feature idea or design proposal for LayerC.
+        Keep LayerC's non-negotiable guarantees in mind (`README.md`): passive input only, no anti-cheat bypass or elevation, and no telemetry or extra network access.
+
+  - type: dropdown
+    id: surface
+    attributes:
+      label: Target surface
+      multiple: true
+      options:
+        - Shared core (profiles / automation / presentation / bundles)
+        - Windows desktop (layerd / layercal / layerw / layerc)
+        - Windows Game Bar companion
+        - Linux X11 / headless (layerd / layerctl / layercal)
+        - Linux Wayland (V2.7 preview)
+        - Editor UI (layere)
+        - Packaging / documentation
+    validations:
+      required: true
+
+  - type: textarea
+    id: idea
+    attributes:
+      label: Idea and problem it solves
+      description: What are you trying to do today, and what would you like LayerC to support?
+    validations:
+      required: true
+
+  - type: textarea
+    id: context
+    attributes:
+      label: Examples, workarounds, or tradeoffs (optional)
+      description: Any profile/workflow examples, alternatives considered, or platform/compatibility notes.

@@ -1,0 +1,83 @@
+name: Bug report
+description: Report reproducible unexpected behavior in LayerC.
+labels:
+  - bug
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Do not report security vulnerabilities here — use a [private vulnerability report](https://github.com/EnderKeera/LayerC/security/advisories/new) instead (`SECURITY.md`).
+        Sanitize profiles, bundles, logs, and screenshots before attaching them.
+
+  - type: dropdown
+    id: surface
+    attributes:
+      label: Platform / surface
+      options:
+        - Windows desktop
+        - Windows Game Bar companion
+        - Linux X11 (native / .deb)
+        - Linux X11 (Flatpak)
+        - Linux headless
+        - Linux Wayland (V2.7 preview)
+        - Shared core / build / CI
+    validations:
+      required: true
+
+  - type: dropdown
+    id: program
+    attributes:
+      label: Program
+      options:
+        - layerd (daemon)
+        - layere (editor)
+        - layerc (Windows launcher)
+        - layercal (calibration)
+        - layerw (Windows WGC worker)
+        - layerctl (Linux CLI)
+        - layerc-gamebar (Game Bar companion)
+        - Multiple / build / packaging
+    validations:
+      required: true
+
+  - type: textarea
+    id: environment
+    attributes:
+      label: Version and environment
+      description: LayerC version/commit, OS, install method (ZIP / winget / .deb / Flatpak / source), and on Linux the display session/WM (`$XDG_SESSION_TYPE`).
+      placeholder: |
+        - LayerC: 2.8.0 (or `git rev-parse --short HEAD`)
+        - OS: Windows 11 23H2 x64 / Ubuntu 24.04
+        - Install: release ZIP / .deb / Flatpak / local build
+        - Display session (Linux): X11 (Openbox), $XDG_SESSION_TYPE=x11
+    validations:
+      required: true
+
+  - type: textarea
+    id: summary
+    attributes:
+      label: What happened (expected vs. actual)
+      description: Describe the failure concisely, including what you expected to happen.
+      placeholder: |
+        - Expected:
+        - Actual:
+    validations:
+      required: true
+
+  - type: textarea
+    id: repro
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. ...
+        2. ...
+        3. ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: diagnostics
+    attributes:
+      label: Logs, diagnostics, or minimal fixture (optional, sanitized)
+      description: Paste relevant terminal output, `layerctl status --json`, or attach the smallest disposable profile, bundle, trace, or screenshot that reproduces the issue.
+      render: text
