@@ -1,0 +1,37 @@
+labels:
+  - question
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Ask a usage, profile, setup, packaging, or build question.
+        Sanitize profiles and screenshots before sharing, and report security vulnerabilities privately (`SECURITY.md`).
+
+  - type: dropdown
+    id: surface
+    attributes:
+      label: Topic / platform
+      options:
+        - Profiles, items, or automation
+        - Windows desktop
+        - Windows Game Bar companion
+        - Linux X11 / headless / Flatpak
+        - Linux Wayland (V2.7 preview)
+        - Editor (layere)
+        - Building from source / packaging
+    validations:
+      required: true
+
+  - type: textarea
+    id: question
+    attributes:
+      label: Question
+      description: What are you trying to do, and where are you stuck?
+    validations:
+      required: true
+
+  - type: textarea
+    id: details
+    attributes:
+      label: Version, environment, and what you tried (optional)
+      description: LayerC version, OS / Linux display session, and any relevant commands or output.

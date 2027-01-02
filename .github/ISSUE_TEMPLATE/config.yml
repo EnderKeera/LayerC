@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Feature ideas & proposals
+    url: https://github.com/EnderKeera/LayerC/discussions/new?category=ideas
+    about: Discuss new feature ideas and design proposals before opening a tracked issue.
+  - name: Questions & help (Q&A)
+    url: https://github.com/EnderKeera/LayerC/discussions/new?category=q-a
+    about: Ask usage, setup, packaging, or build questions.
+  - name: Report a security vulnerability
+    url: https://github.com/EnderKeera/LayerC/security/advisories/new
+    about: Report security vulnerabilities privately instead of opening a public issue.

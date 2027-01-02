@@ -1,0 +1,64 @@
+name: Feature request
+description: Propose a scoped, actionable change to LayerC.
+labels:
+  - enhancement
+body:
+  - type: markdown
+    attributes:
+      value: |
+        For early or open-ended ideas, start in [Discussions (Ideas)](https://github.com/EnderKeera/LayerC/discussions/new?category=ideas) first.
+        Use this form for scoped proposals that fit LayerC's non-negotiable guarantees (`README.md`) and boundaries (`CONTRIBUTING.md`).
+
+  - type: dropdown
+    id: surface
+    attributes:
+      label: Target surface
+      description: Keep platform scope explicit.
+      multiple: true
+      options:
+        - Shared core (profiles / automation / presentation / bundles)
+        - Windows desktop (layerd / layercal / layerw / layerc)
+        - Windows Game Bar companion
+        - Linux X11 / headless (layerd / layerctl / layercal)
+        - Linux Wayland (V2.7 preview)
+        - Editor UI (layere)
+        - Packaging / CI / documentation
+    validations:
+      required: true
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: What can't you do today, and who does it affect?
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposal
+      description: Describe the concrete behavior, contract, or UI change you want.
+    validations:
+      required: true
+
+  - type: textarea
+    id: notes
+    attributes:
+      label: Alternatives, compatibility, and risk (optional)
+      description: Note workarounds considered or relevant effects on profile/bundle compatibility, supported platforms, timing, service demand, packaging, or hardware evidence.
+
+  - type: checkboxes
+    id: boundaries
+    attributes:
+      label: Project boundaries
+      description: Confirm this proposal respects LayerC's non-negotiable guarantees (`CONTRIBUTING.md`).
+      options:
+        - label: Keeps input strictly passive (no blocking, modification, hooks, or synthesis)
+          required: true
+        - label: Requires no anti-cheat bypass, injection, game-memory reads, drivers, or elevation
+          required: true
+        - label: Adds no telemetry or new network access beyond documented exceptions
+          required: true
+        - label: If proposing an Editor UI change, I checked `docs/DesignSystem.md`
+          required: false

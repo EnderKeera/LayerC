@@ -462,6 +462,8 @@ up, the release owner must:
 Report vulnerabilities privately as described in [`SECURITY.md`](SECURITY.md),
 never in a public issue.
 
-Use the bug or feature template. Include only relevant environment details,
-minimal reproduction steps, expected and actual behavior, and useful diagnostics.
-Sanitize profiles, bundles, traces, and screenshots before attaching them.
+Use GitHub Discussions for open-ended feature ideas and Q&A, and the bug or
+feature issue forms for reproducible defects and scoped proposals. Include only
+relevant environment details, minimal reproduction steps, expected and actual
+behavior, and useful diagnostics. Sanitize profiles, bundles, traces, and
+screenshots before attaching them.
