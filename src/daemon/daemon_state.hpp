@@ -158,6 +158,20 @@ private:
 // window reference is read at call time because the window is created after
 // the services.
 
+// High-resolution wheels report fractions of a notch. Input binds to whole
+// notches, as on Linux and on wheels that report nothing finer.
+struct WheelNotches {
+  int remainder{};
+  // Whole notches completed by this report, positive away from the user.
+  [[nodiscard]] int feed(const int delta) noexcept {
+    if ((delta < 0) != (remainder < 0)) remainder = 0;
+    remainder += delta;
+    const int notches = remainder / WHEEL_DELTA;
+    remainder %= WHEEL_DELTA;
+    return notches;
+  }
+};
+
 // Keyboard/mouse Raw Input registration and the 16 ms poll timer, active only
 // while current capability demand requires them.
 class InputRuntime final : public layerc::runtime::IRuntimeService {
@@ -210,6 +224,7 @@ private:
   RuntimeNotifications &notifications_;
   std::array<XINPUT_STATE, XUSER_MAX_COUNT> controllers_{};
   std::array<bool, XUSER_MAX_COUNT> connected_{};
+  WheelNotches wheel_;
   InputPlatform platform_;
   // Ownership follows what Windows accepted, never what was asked for.
   struct RawInputUsage {

@@ -2,6 +2,7 @@
 
 #include "layerc/core/automation_session.hpp"
 #include "layerc/platform/profile_store.hpp"
+#include "layerc/platform/text.hpp"
 
 #include <algorithm>
 #include <filesystem>
@@ -34,7 +35,7 @@ void load_entry(AutomationPersistence::Entry &entry, const std::filesystem::path
   entry.retired = false;
   entry.stored = state_stored(path);
   if (state.error.has_value()) {
-    entry.state_load_error = path.string() + ": " + state.error->message;
+    entry.state_load_error = path_for_display(path) + ": " + state.error->message;
     // The next successful checkpoint rewrites the unreadable store.
     layerc::core::automation_checkpoint_arm(entry.due, now);
   }
@@ -123,7 +124,7 @@ AutomationPersistence::checkpoint(const layerc::core::TimePoint now, const bool 
         continue;
       }
       entry.checkpoint_error = std::string("automation checkpoint failed (") +
-                               profile_write_error_text(*error) + "): " + path.string();
+                               profile_write_error_text(*error) + "): " + path_for_display(path);
     } else if (std::holds_alternative<CheckpointSaved>(written)) {
       entry.checkpoint_error.reset();
       entry.state_load_error.reset();

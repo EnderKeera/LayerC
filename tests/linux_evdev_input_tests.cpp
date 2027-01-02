@@ -307,6 +307,23 @@ void test_mouse_buttons_and_wheel() {
   expect(!evdev_button_to_mouse_code(BTN_TOUCH), "touch not assigned mouse button");
 }
 
+void test_xbox_gamepad_letters() {
+  Fixture fixture;
+  auto bits = gamepad_bits();
+  bits.vendor = 0x045E;
+  fixture.add("event0", std::move(bits));
+  fixture.create();
+  if (!fixture.source) return;
+  fixture.connect("event0");
+  fixture.send("event0", EV_KEY, BTN_X, 1);
+  fixture.send("event0", EV_KEY, BTN_Y, 1);
+  const auto result = fixture.poll();
+  expect(result.events.size() == 2 &&
+             event_is(result.events[0], InputDevice::controller, 15, true) &&
+             event_is(result.events[1], InputDevice::controller, 16, true),
+         "an Xbox pad's X and Y reach the profile's X and Y");
+}
+
 void test_gamepad_buttons_and_hats() {
   Fixture fixture;
   fixture.add("event0", gamepad_bits());
@@ -354,6 +371,15 @@ void test_gamepad_buttons_and_hats() {
   fixture.send("event0", EV_ABS, ABS_HAT0X, 0);
   expect(fixture.poll().events.size() == 2,
          "hat/button aliases do not duplicate D-pad transitions");
+  for (const std::uint16_t positional : {0x054C, 0x057E})
+    expect(evdev_button_to_controller_code(BTN_WEST, positional) == 15 &&
+               evdev_button_to_controller_code(BTN_NORTH, positional) == 16,
+           "Sony and Nintendo drivers report positions");
+  expect(evdev_button_to_controller_code(BTN_X, 0x045E) == 15 &&
+             evdev_button_to_controller_code(BTN_Y, 0x045E) == 16 &&
+             evdev_button_to_controller_code(BTN_A, 0x045E) == 13 &&
+             evdev_button_to_controller_code(BTN_B, 0x045E) == 14,
+         "xpad reports the printed letters");
   expect(!evdev_button_to_controller_code(BTN_TRIGGER), "unmapped joystick button is not guessed");
 }
 
@@ -594,6 +620,7 @@ LAYERC_TEST_MAIN(LAYERC_TEST_CASE(test_classification_and_flags),
                  LAYERC_TEST_CASE(test_keyboard_repeat_partial_and_aliases),
                  LAYERC_TEST_CASE(test_mouse_buttons_and_wheel),
                  LAYERC_TEST_CASE(test_gamepad_buttons_and_hats),
+                 LAYERC_TEST_CASE(test_xbox_gamepad_letters),
                  LAYERC_TEST_CASE(test_windows_authored_controller_binding),
                  LAYERC_TEST_CASE(test_syn_dropped_resync),
                  LAYERC_TEST_CASE(test_hotplug_slots_and_removal),

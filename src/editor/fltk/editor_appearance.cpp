@@ -3,6 +3,7 @@
 
 #include "layerc/core/json.hpp"
 #include "layerc/platform/durable_file.hpp"
+#include "layerc/platform/text.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -706,12 +707,12 @@ std::optional<std::string> save_editor_appearance(const std::filesystem::path &p
   std::error_code code;
   std::filesystem::create_directories(path.parent_path(), code);
   if (code || !layerc::platform::flush_directory_hierarchy(path.parent_path()))
-    return "Appearance not saved: cannot prepare " + path.parent_path().string();
+    return "Appearance not saved: cannot prepare " + platform::path_for_display(path.parent_path());
   const auto text = appearance_json(appearance);
   const auto bytes = std::as_bytes(std::span(text.data(), text.size()));
   if (layerc::platform::write_durable_file(path, bytes) ==
       layerc::platform::DurablePublishOutcome::failed)
-    return "Appearance not saved: writing " + path.string() + " failed.";
+    return "Appearance not saved: writing " + platform::path_for_display(path) + " failed.";
   return std::nullopt;
 }
 

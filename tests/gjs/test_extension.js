@@ -4,6 +4,7 @@
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import {expect, pump, run, settle} from './harness.js';
+import {themeContext} from './fakes/st.js';
 import {FakeWindow, WindowClientType, WindowType, fakeGlobal, layoutManager} from './fakes/shell.js';
 
 const here = GLib.path_get_dirname(GLib.filename_from_uri(import.meta.url)[0]);
@@ -169,6 +170,15 @@ run([
         expect(all.every(actor => actor.reactive === false), 'every panel actor is non-reactive');
         const label = panel.children[2].children[0];
         expect(label?.text === 'Q' && /font-size: 12px/.test(label.style), 'labels keep text and size');
+        themeContext.scale_factor = 2;
+        call(Gio.DBus.session, OVERLAY, OVERLAY_PATH, OVERLAY_IFACE, 'Clear', null);
+        call(Gio.DBus.session, OVERLAY, OVERLAY_PATH, OVERLAY_IFACE, 'Present',
+            new GLib.Variant('(s)', [frame]));
+        const [scaled] = layer.children;
+        expect(/font-size: 6px/.test(scaled.children[2].children[0].style) &&
+               /border: 0.5px/.test(scaled.children[1].style) && scaled.width === 200,
+            'the shell scales text and borders back to the panel\'s own pixels');
+        themeContext.scale_factor = 1;
         const bad = call(Gio.DBus.session, OVERLAY, OVERLAY_PATH, OVERLAY_IFACE, 'Present',
             new GLib.Variant('(s)', ['{"version":1']));
         expect(bad.error === 'org.freedesktop.DBus.Error.InvalidArgs' && layer.children.length === 1,

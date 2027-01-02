@@ -62,6 +62,10 @@ Value wire_number(const std::uint64_t value) {
   return Value(static_cast<std::int64_t>(value));
 }
 
+// A file ID is opaque and may use all 64 bits, as ReFS and network shares do. It
+// crosses as the signed number with the same bits.
+Value wire_file_id(const std::uint64_t value) { return Value(static_cast<std::int64_t>(value)); }
+
 Value::Object packet_object(const std::string_view type) {
   return {{"protocolVersion", wire_number(isolated_visual_protocol_version)},
           {"packageVersion", Value(std::string(layerc::core::product_version))},
@@ -102,14 +106,16 @@ IsolatedProtocolResult<VisualAssetSignature> decode_asset_signature(const Value 
     return reader_error(reader);
   const auto volume_serial = wire_unsigned(reader, encoded, "volumeSerial", item_path,
                                            std::numeric_limits<std::uint32_t>::max());
-  const auto file_index = wire_unsigned(reader, encoded, "fileIndex", item_path);
+  const auto file_index =
+      reader.integer(encoded, "fileIndex", item_path, std::numeric_limits<std::int64_t>::min(),
+                     std::numeric_limits<std::int64_t>::max(), Required::yes, 0, wire_integer);
   const auto file_size = wire_unsigned(reader, encoded, "fileSize", item_path);
   const auto write_ticks = wire_unsigned(reader, encoded, "lastWriteTicks", item_path);
   const auto change_usn = wire_unsigned(reader, encoded, "changeUsn", item_path);
   if (!volume_serial || !file_index || !file_size || !write_ticks || !change_usn)
     return reader_error(reader);
   signature.volume_serial = static_cast<std::uint32_t>(*volume_serial);
-  signature.file_index = *file_index;
+  signature.file_index = static_cast<std::uint64_t>(*file_index);
   signature.file_size = *file_size;
   signature.last_write_ticks = *write_ticks;
   signature.change_usn = *change_usn;
@@ -237,7 +243,7 @@ IsolatedInboundMessage decode_poll_message(const Value &root) {
 Value asset_signature_value(const VisualAssetSignature &signature) {
   return Value(Value::Object{{"present", Value(signature.present)},
                              {"volumeSerial", wire_number(signature.volume_serial)},
-                             {"fileIndex", wire_number(signature.file_index)},
+                             {"fileIndex", wire_file_id(signature.file_index)},
                              {"fileSize", wire_number(signature.file_size)},
                              {"lastWriteTicks", wire_number(signature.last_write_ticks)},
                              {"changeUsn", wire_number(signature.change_usn)}});

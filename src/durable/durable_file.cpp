@@ -139,6 +139,8 @@ bool fsync_directory_checked(const std::filesystem::path &directory) noexcept {
   return !directory.empty();
 }
 
+bool flush_directory_hierarchy(const std::filesystem::path &) { return true; }
+
 bool remove_durable_file(const std::filesystem::path &path) {
   return DeleteFileW(path.c_str()) != FALSE || GetLastError() == ERROR_FILE_NOT_FOUND;
 }

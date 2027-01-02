@@ -58,6 +58,20 @@ void compact_hid_bindings(GameProfile &profile) {
   profile.hid_bindings = std::move(compacted);
 }
 
+bool bind_axis_movement(HidControlBinding &binding, const double rest,
+                        const double value) noexcept {
+  const bool negative = value < rest;
+  // Both directions are measured from the end the axis moves away from, as
+  // `threshold` is. A trigger rests at one end, a stick in the middle.
+  const double start = std::clamp(negative ? 1.0 - rest : rest, 0.0, 1.0);
+  const double travel = (1.0 - start) / 2.0;
+  binding.activation =
+      negative ? HidActivationMode::axis_negative : HidActivationMode::axis_positive;
+  binding.threshold = start + travel;
+  binding.hysteresis = std::min(0.1, travel / 2.0);
+  return negative;
+}
+
 std::optional<bool> evaluate_hid_control(const HidControlBinding &binding,
                                          const HidControlSample &sample,
                                          HidControlState &state) noexcept {

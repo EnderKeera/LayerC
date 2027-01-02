@@ -511,9 +511,19 @@ void test_automation_timer_commit_rollback() {
       expect(commit_calls == 1U && !rejected.committed && rejected.error &&
                  rejected.derived_events.empty() && unchanged(),
              "rejected firings must preserve timer and persistent state");
-      expect(runtime.next_deadline() == TimePoint(50ms) &&
-                 runtime.due_timer_events(TimePoint(120ms)).size() == 1U,
+      // Not at once: a daemon that wakes for its next deadline would spin.
+      expect(runtime.next_deadline() == TimePoint(170ms) &&
+                 runtime.due_timer_events(TimePoint(169ms)).empty() &&
+                 runtime.due_timer_events(TimePoint(170ms)).size() == 1U,
              "a rejected firing must remain scheduled for redelivery");
+      const auto refused = [](const std::span<const AutomationEffect>) { return false; };
+      auto retried = due.front();
+      for (auto wait = 100ms; wait <= 10s; wait *= 2) {
+        retried.timestamp = *runtime.next_deadline();
+        expect(!runtime.process(retried, {}, refused).committed &&
+                   runtime.next_deadline() == retried.timestamp + std::min<Milliseconds>(wait, 5s),
+               "each further rejection doubles the wait, up to five seconds");
+      }
       const auto accepted =
           runtime.process(due.front(), {}, [&](const std::span<const AutomationEffect>) {
             expect(unchanged(), "retry must stage changes until commit accepts");
@@ -524,6 +534,7 @@ void test_automation_timer_commit_rollback() {
                      AutomationValue(std::int64_t{with_actions ? 1 : 0}) &&
                  runtime.persistent_dirty() == with_actions,
              "redelivery should commit the effects exactly once");
+      // The retries moved on, but this firing is accepted at its own time.
       expect(repeating ? runtime.next_deadline() == TimePoint(170ms)
                        : runtime.snapshot().timers.empty(),
              "accepted firings retire one-shots and rearm repeats from "

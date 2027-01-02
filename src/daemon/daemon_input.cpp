@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <array>
 #include <cstddef>
+#include <cstdlib>
 #include <iterator>
 #include <string>
 #include <string_view>
@@ -158,6 +159,8 @@ void InputRuntime::handle_raw_input(const HRAWINPUT handle) {
   hid_.handle_input(input);
   if (input.header.dwType == RIM_TYPEKEYBOARD) {
     const auto &keyboard = input.data.keyboard;
+    // Pause sends Left Ctrl's code with the E1 prefix before its own 0x45.
+    if ((keyboard.Flags & RI_KEY_E1) != 0) return;
     std::uint16_t code = keyboard.MakeCode;
     if ((keyboard.Flags & RI_KEY_E0) != 0) {
       code = static_cast<std::uint16_t>(code | 0xE000U);
@@ -181,10 +184,12 @@ void InputRuntime::handle_raw_input(const HRAWINPUT handle) {
     emit_button(RI_MOUSE_BUTTON_4_DOWN, RI_MOUSE_BUTTON_4_UP, 4);
     emit_button(RI_MOUSE_BUTTON_5_DOWN, RI_MOUSE_BUTTON_5_UP, 5);
     if ((flags & RI_MOUSE_WHEEL) != 0) {
-      const auto delta = static_cast<SHORT>(input.data.mouse.usButtonData);
-      const std::uint16_t code = delta > 0 ? 6 : 7;
-      emit_input({{layerc::core::InputDevice::mouse, code, 0}, true});
-      emit_input({{layerc::core::InputDevice::mouse, code, 0}, false});
+      const int notches = wheel_.feed(static_cast<SHORT>(input.data.mouse.usButtonData));
+      const std::uint16_t code = notches > 0 ? 6 : 7;
+      for (int count = std::abs(notches); count != 0; --count) {
+        emit_input({{layerc::core::InputDevice::mouse, code, 0}, true});
+        emit_input({{layerc::core::InputDevice::mouse, code, 0}, false});
+      }
     }
   }
 }

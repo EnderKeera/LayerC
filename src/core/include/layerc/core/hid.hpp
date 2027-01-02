@@ -33,4 +33,9 @@ struct HidControlState {
 // indices. This keeps editor replacements from leaving unreachable descriptors.
 void compact_hid_bindings(GameProfile &profile);
 
+// Binds an absolute axis that moved from `rest` to `value` (both 0..1): the
+// direction it moved in, pressed halfway between its rest and the end of its
+// travel, and released before it is back at rest. Returns whether it moved down.
+bool bind_axis_movement(HidControlBinding &binding, double rest, double value) noexcept;
+
 } // namespace layerc::core

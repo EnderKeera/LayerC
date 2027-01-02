@@ -9,7 +9,6 @@
 #include <limits>
 #include <optional>
 #include <string>
-#include <type_traits>
 #include <variant>
 
 namespace layerc::daemon {
@@ -112,19 +111,7 @@ bool CompanionHost::apply_preferences(const std::string_view json) {
     const auto parsed = layerc::core::parse_companion_profile_json(json, source.profile);
     const auto *profile = std::get_if<layerc::core::CompanionProfile>(&parsed);
     if (profile == nullptr) continue;
-    bool writable = true;
-    source.modules.for_each([&]<typename Module>(Module, const auto &loaded) {
-      // The incoming companion replaces that module. Preserve every other
-      // registered module only when safe, including future registry entries.
-      if constexpr (!std::is_same_v<Module, layerc::core::CompanionModule>)
-        writable = writable && layerc::platform::may_write_primary(loaded.state);
-    });
-    if (!writable) return false;
-    return layerc::platform::write_profile_bundle(
-               source.path, source.profile,
-               source.modules.get<layerc::core::VisualModule>().profile,
-               source.modules.get<layerc::core::AutomationModule>().profile, *profile)
-        .ok();
+    return layerc::platform::write_companion_sidecar(source.path, json).ok();
   }
   return false;
 }

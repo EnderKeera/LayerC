@@ -39,6 +39,7 @@ public:
     return true;
   }
   void stop() noexcept override { running_ = false; }
+  bool failed() const noexcept override { return state_->failed; }
   void set_quality(core::CaptureQuality quality) noexcept override { state_->quality = quality; }
   void set_sample_rate(std::uint8_t rate) noexcept override { state_->sample_rate = rate; }
   capture::CapturePoll poll(core::TimePoint now) override {
@@ -154,6 +155,10 @@ void native_visual_shares_evaluator_and_releases_demand() {
   visual.refresh(sessions, demand);
   expect(factory.state.created == 1 && factory.state.sample_rate == 40,
          "a retained native capture receives a changed maximum sample rate");
+  visual.refresh(sessions, demand, true);
+  expect(factory.state.created == 1 &&
+             visual.reconcile(demand).status == runtime::ServiceReconcileStatus::ok,
+         "a reload keeps a working capture, so saving an edit never asks for consent again");
   factory.state.failed = true;
   expect(visual.poll(sessions, now + 200ms).empty(), "a denied native frame cannot trigger");
   const auto unavailable = visual.unavailable();

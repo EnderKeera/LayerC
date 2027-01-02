@@ -34,6 +34,12 @@ function x11Window(window) {
     return match ? Number.parseInt(match[1], 16) : 0;
 }
 
+// St multiplies every CSS length by the shell's scale factor. The panels
+// arrive in the stage's own pixels, so their lengths are divided by it first.
+function cssPixels(length) {
+    return length / St.ThemeContext.get_for_stage(global.stage).scale_factor;
+}
+
 function describe(window) {
     const rect = window.get_frame_rect();
     return {
@@ -185,12 +191,12 @@ export default class LayerCExtension extends Extension {
         }
         if (op.op === 'stroke') {
             return new St.Widget({...geometry, reactive: false,
-                style: `border: 1px solid ${rgb(op.color)};`});
+                style: `border: ${cssPixels(1)}px solid ${rgb(op.color)};`});
         }
         const bin = new St.Bin({...geometry, reactive: false,
             x_align: Clutter.ActorAlign.CENTER, y_align: Clutter.ActorAlign.CENTER});
         bin.set_child(new St.Label({text: op.text, reactive: false,
-            style: `color: ${rgb(op.color)}; font-size: ${Math.max(1, op.fontPx)}px; font-family: monospace;`}));
+            style: `color: ${rgb(op.color)}; font-size: ${cssPixels(Math.max(1, op.fontPx))}px; font-family: monospace;`}));
         return bin;
     }
 }

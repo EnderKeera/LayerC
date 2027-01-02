@@ -80,6 +80,8 @@ struct AutomationRuntime::Impl {
 
   // Accepted stored values replace persistent variables' current values.
   void apply_persistent(const AutomationPersistentValues &values);
+  // A firing that did not commit waits before it is offered again.
+  void defer_timer(std::string_view id, TimePoint now);
   void make_trace_room();
   [[nodiscard]] std::optional<AutomationTraceEntry> begin_trace(const AutomationEvent &event);
   void add_event_trace(const AutomationEvent &event, std::string phase);

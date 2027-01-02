@@ -25,6 +25,7 @@ class FakeCapture final : public daemon::VisualCaptureSession {
 public:
   bool start() override { return true; }
   void stop() noexcept override {}
+  bool failed() const noexcept override { return false; }
   void set_quality(core::CaptureQuality) noexcept override {}
   void set_sample_rate(std::uint8_t) noexcept override {}
   layerc::capture::CapturePoll poll(core::TimePoint) override { return {}; }

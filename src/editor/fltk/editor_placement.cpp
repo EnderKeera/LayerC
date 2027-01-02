@@ -126,7 +126,7 @@ void EditorApp::attach_tick() {
     return;
   }
   query_status();
-  if (!attach_text_.empty()) attach_timer_.start(std::chrono::seconds{2});
+  if (!attach_text_.empty()) attach_timer_.start(attach_interval_);
 }
 
 void EditorApp::attach_session(const TaskCandidate *const task) {
@@ -165,7 +165,7 @@ void EditorApp::attach_session(const TaskCandidate *const task) {
   if (!acknowledged || !task) return;
   attach_key_ = platform::canonical_profile_key(session.document().path());
   attach_text_ = text;
-  attach_timer_.start(std::chrono::seconds{2});
+  attach_timer_.start(attach_interval_);
 }
 
 bool EditorApp::placement_active() const {

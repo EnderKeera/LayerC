@@ -441,13 +441,20 @@ AutomationStateResult parse_automation_state_json(const std::string_view source,
   if (values == nullptr || !values->is_object())
     return AutomationError{"$.values", "expected object"};
 
+  // The profile may have changed since these values were written. A value whose
+  // variable was removed, retyped or made temporary is dropped on its own; the
+  // others are still this profile's state. A value of the declared type that
+  // breaks its bounds was never written by LayerD, so it rejects the file.
   AutomationPersistentValues result;
   for (const auto &[id, raw] : values->as_object()) {
     const auto declaration = std::ranges::find(profile.variables, id, &AutomationVariable::id);
-    if (declaration == profile.variables.end() || !declaration->persistent)
-      return AutomationError{"$.values." + id, "unknown or non-persistent variable"};
+    if (declaration == profile.variables.end() || !declaration->persistent) continue;
+    const auto path = "$.values." + id;
     AutomationError error;
-    auto value = read_bounded_value(raw, declaration->type, error, "$.values." + id);
+    if (!detail::read_automation_value_shape(raw, declaration->type, detail::state_value_tags,
+                                             error, path))
+      continue;
+    auto value = read_bounded_value(raw, declaration->type, error, path);
     if (!value.has_value()) return error;
     result.emplace(id, std::move(*value));
   }

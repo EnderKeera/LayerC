@@ -87,10 +87,15 @@ public:
                                              TimePoint now, AutomationSessionSink *sink = nullptr);
   // Continuous input (controller axes, HID values): applies the automation
   // profile's demand check, deadzone, rate limit and change threshold, and
-  // returns the input_value_changed event to process, if any. A momentary
-  // (relative) sample reports from 0 on every accepted sample.
+  // returns the input_value_changed event to process, if any. A value the rate
+  // limit holds back is sent by poll(), which next_deadline() then schedules. A
+  // momentary (relative) sample reports from 0 on every accepted sample.
   [[nodiscard]] std::optional<AutomationEvent>
   input_value_event(std::string source, double value, TimePoint now, bool momentary = false);
+  // Whether the rate limit holds a value for a later poll().
+  [[nodiscard]] bool holds_input_value() const noexcept {
+    return automation_runtime_ && !automation_runtime_->edges().input_pending.empty();
+  }
   [[nodiscard]] SessionFeedResult
   feed_measurements(std::span<const ObservationMeasurement> measurements, TimePoint now,
                     AutomationSessionSink *sink = nullptr);
@@ -148,6 +153,7 @@ private:
 
   [[nodiscard]] SessionFeedResult trigger_requests(std::span<const VisualTriggerRequest> requests,
                                                    TimePoint now, AutomationSessionSink *sink);
+  [[nodiscard]] bool poll_held_input(TimePoint now, AutomationSessionSink *sink);
   bool invalid_visual_sidecar_{};
 };
 

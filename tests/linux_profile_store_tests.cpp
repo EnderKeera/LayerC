@@ -1,9 +1,11 @@
+#include "layerc/core/companion.hpp"
 #include "layerc/core/profile.hpp"
 #include "layerc/core/utf8.hpp"
 #include "layerc/platform/durable_file.hpp"
 #include "layerc/platform/profile_store_linux.hpp"
 #include "layerc/platform/profile_transaction.hpp"
 #include "profile_transaction_test.hpp"
+#include "storable_profile.hpp"
 #include "test_support.hpp"
 #include "visual_asset_load_contract.hpp"
 
@@ -556,6 +558,42 @@ void test_profile_path_avoids_sanitized_collisions() {
          "casefolded name, even an unparseable one");
 }
 
+void test_companion_save_keeps_newer_profile() {
+  using namespace layerc::core;
+  using namespace layerc::platform;
+  const layerc::test::TempDirectory directory("LayerC-companion-race");
+  const layerc::test::ScopedEnvironment config("XDG_CONFIG_HOME", directory.path() / "config");
+  const layerc::test::ScopedEnvironment data("XDG_DATA_HOME", directory.path() / "data");
+  const auto path = profile_directory() / "newer.json";
+  GameProfile base;
+  base.id = "newer";
+  base.name = "Loaded by LayerD";
+  base.game.global = true;
+  base = layerc::test::storable_profile(std::move(base));
+  VisualProfile visual;
+  visual.profile_id = base.id;
+  auto saved = base;
+  saved.name = "Saved by LayerE";
+  expect(write_profile_bundle(path, saved, visual).ok(), "the editor saves last");
+
+  CompanionProfile companion;
+  companion.profile_id = base.id;
+  companion.slots = {{.slot_index = 0, .panel_id = base.panels.front().id}};
+  const auto json = serialize_companion_profile_json(companion);
+  expect(write_companion_sidecar(path, json).ok(), "the Game Bar preference is saved");
+  const auto stored = read_profile_file(path);
+  const auto parsed = parse_profile_json(stored.value_or(std::string{}));
+  const auto *profile = std::get_if<GameProfile>(&parsed);
+  expect(profile != nullptr && profile->name == "Saved by LayerE" &&
+             load_visual_sidecar(path, *profile).usable() &&
+             load_companion_sidecar(path, *profile).usable(),
+         "a Game Bar preference never brings back an older profile");
+
+  expect(write_file(layerc::platform::visual_sidecar_path(path), "not json") &&
+             !write_companion_sidecar(path, json).ok(),
+         "a module that needs repair blocks the save");
+}
+
 void test_visual_asset_load_contract() {
   const layerc::test::TempDirectory temporary("layerc-store-test");
   layerc::test::visual_asset_load_contract(temporary.path());
@@ -565,6 +603,7 @@ void test_visual_asset_load_contract() {
 int main() {
   return layerc::test::run({
       {"test_visual_asset_load_contract", test_visual_asset_load_contract},
+      {"test_companion_save_keeps_newer_profile", test_companion_save_keeps_newer_profile},
       {"test_directory_capacity", test_directory_capacity},
       {"test_profile_store_filename_policy", test_profile_store_filename_policy},
       {"test_xdg_roots_and_permissions", test_xdg_roots_and_permissions},

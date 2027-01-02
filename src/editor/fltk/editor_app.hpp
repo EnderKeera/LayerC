@@ -16,6 +16,7 @@
 #include "status_voice.hpp"
 #include "steady_timeout.hpp"
 
+#include <chrono>
 #include <filesystem>
 #include <functional>
 #include <memory>
@@ -335,6 +336,7 @@ private:
   // only while something on screen depends on the answer.
   void attach_tick();
   SteadyTimeout attach_timer_{[this] { attach_tick(); }};
+  std::chrono::seconds attach_interval_{2};
   std::optional<std::vector<runtime::AttachmentDiagnostics>> attachments_; // empty when unknown
   std::string attach_key_, attach_text_; // the reported attachment; empty without one
   // Test seams: replace query_daemon_status() and request_attach().

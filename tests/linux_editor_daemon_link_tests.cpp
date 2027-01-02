@@ -368,6 +368,7 @@ void inspection_errors_are_not_offline() {
   expect(!status.running && !status.socket_missing && !status.error.empty() &&
              status.summary().starts_with("LayerD status unavailable"),
          "an inspection failure retains unavailable status and its cause");
+  expect(!status.unanswered, "a failure that comes back at once is not a busy LayerD");
   const auto reload = layerc::editor::request_daemon_reload();
   expect(reload.state == ReloadState::failed && !reload.error.empty() &&
              layerc::editor::save_report_text({}, reload)
@@ -431,6 +432,9 @@ void full_queue_is_bounded_and_not_unlinked() {
              Clock::now() - begin < std::chrono::seconds(1),
          "a full listen queue cannot indefinitely block the client");
   if (blocked) (void)::close(*blocked);
+  const auto status = layerc::editor::query_daemon_status();
+  expect(!status.running && status.unanswered && !status.socket_missing,
+         "a LayerD that does not answer in time is busy, not gone");
   const auto path = control::control_socket_path(warning);
   struct stat before{}, after{};
   expect(path && ::lstat(path->c_str(), &before) == 0, "the live socket inode is recorded");

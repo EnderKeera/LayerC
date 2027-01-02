@@ -68,6 +68,9 @@ std::optional<a11y::Range> NumberField::number_range() const {
     const auto duration = parse_duration_seconds(value());
     if (!duration) return std::nullopt;
     units = duration->count();
+    // Like a count outside its range, which parse_count refuses above: the
+    // accessibility tree accepts no value beyond its own bounds.
+    if (units < domain_.minimum || units > domain_.maximum) return std::nullopt;
   } else {
     const auto whole = parse_count(value(), static_cast<std::uint32_t>(domain_.minimum),
                                    static_cast<std::uint32_t>(domain_.maximum));

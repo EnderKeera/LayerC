@@ -21,7 +21,7 @@ an optional full MSIX package, not part of the portable ZIP.
 ### Invariants
 
 - **LayerD is authoritative**: the widget does not capture frames, process input, or mutate cooldown state.
-- **Bounded & immutable**: snapshots are capped at 64 KiB; each label and value text field is limited to 512 UTF-8 bytes.
+- **Bounded & immutable**: snapshots are capped at 64 KiB; each label and value text field is limited to 512 UTF-8 bytes, and the producer cuts longer ones.
 - **Stale data hiding**: snapshots older than 2.0 seconds are cleared.
 - **Zero unpackaged cost**: portable desktop LayerD instantiates zero Game Bar services or threads.
 
@@ -53,7 +53,7 @@ an optional full MSIX package, not part of the portable ZIP.
 
 ## 3. Daemon Bridge & Transport
 
-- **`core::build_companion_snapshot_report`** (`src/core/companion_snapshot.cpp`): builds bounded immutable snapshots from shared presentation and returns JSON plus an omitted-item count; `build_companion_snapshot` remains the JSON-only wrapper. All eight mapped panels retain their slot identity. Short-field 8 × 32-item snapshots fit; maximum-length/escaped text is not assumed to fit. When necessary the builder removes unmapped catalog detail, then sheds rows from the last panels while counting omissions. It never truncates inside a UTF-8 string. If even metadata cannot fit, it publishes no snapshot and retains a visible diagnostic. The daemon also reports omitted rows. The widget independently clears stale data after 2.0 seconds.
+- **`core::build_companion_snapshot_report`** (`src/core/companion_snapshot.cpp`): builds bounded immutable snapshots from shared presentation and returns JSON plus an omitted-item count; `build_companion_snapshot` remains the JSON-only wrapper. All eight mapped panels retain their slot identity. Short-field 8 × 32-item snapshots fit; maximum-length/escaped text is not assumed to fit. When necessary the builder removes unmapped catalog detail, then sheds rows from the last panels while counting omissions. Names and values longer than one wire field are cut between UTF-8 characters, and the catalog always holds the panels that slots use, wherever they stand in the profile. If even metadata cannot fit, it publishes no snapshot and retains a visible diagnostic. The daemon also reports omitted rows. The widget independently clears stale data after 2.0 seconds.
 - **Companion-owned presentation timer**: the report also returns the next producer update its own visible rows need (`CompanionSnapshotBuild::next_wakeup`). A flashing indicator asks for its next half-period edge (capped at 3 Hz: 167 ms half periods, at most six transitions per second); a running cooldown or countdown asks for at most 100 ms so its text stays current. Static counters, steady indicators, hidden or unmapped panels, panels whose typed rows were shed, and legacy version-1 snapshots request no timer, and no deadline metadata is written on the wire. `CompanionHost` owns one Win32 timer (`companion_snapshot_timer`) on the daemon message window, re-arms it from each successful publication, reports it in `resources().timers`, and cancels it on quiescence, on a failed transport publication and on the next empty or hidden build. A quiesced companion therefore cannot resurrect its timer, and native overlay scheduling is not involved at all.
 - **`GameBarTransport`** (`src/gamebar/GameBarTransport.cpp`): demand-driven App Service client.
   - Active only in the packaged MSIX build when an active game session exists.

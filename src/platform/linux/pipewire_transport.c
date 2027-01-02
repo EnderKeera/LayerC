@@ -25,12 +25,18 @@ struct layerc_pw_capture {
   struct pw_stream *stream;
   struct spa_hook core_listener, stream_listener;
   struct spa_video_info_raw info;
+  struct pw_buffer *held; // the newest picture, kept until another replaces it
   void *userdata;
   layerc_pw_error_cb error;
   layerc_pw_frame_cb frame;
   unsigned format;
-  bool core_hooked, stream_hooked, connected;
+  bool core_hooked, stream_hooked, connected, streaming;
 };
+
+static void release_held(struct layerc_pw_capture *self) {
+  if (self->held) pw_stream_queue_buffer(self->stream, self->held);
+  self->held = NULL;
+}
 
 static void failure(struct layerc_pw_capture *self, const char *reason) {
   if (self->error) self->error(self->userdata, reason);
@@ -51,11 +57,14 @@ static void state_changed(void *data, enum pw_stream_state old, enum pw_stream_s
   if (state == PW_STREAM_STATE_ERROR || (self->connected && state == PW_STREAM_STATE_UNCONNECTED))
     failure(self, "pipewire_stream_lost");
   if (state >= PW_STREAM_STATE_PAUSED) self->connected = true;
+  self->streaming = state == PW_STREAM_STATE_STREAMING;
 }
 
 static void param_changed(void *data, uint32_t id, const struct spa_pod *param) {
   struct layerc_pw_capture *self = data;
-  if (!param || id != SPA_PARAM_Format) return;
+  if (id != SPA_PARAM_Format) return;
+  release_held(self); // it has the size and format that end here
+  if (!param) return;
   uint32_t media_type, media_subtype;
   if (spa_format_parse(param, &media_type, &media_subtype) < 0 ||
       media_type != SPA_MEDIA_TYPE_video || media_subtype != SPA_MEDIA_SUBTYPE_raw ||
@@ -116,7 +125,7 @@ static void consume(struct layerc_pw_capture *self, const struct spa_buffer *buf
     return;
   }
   const struct spa_chunk *chunk = data->chunk;
-  if (!chunk || chunk->stride <= 0 || !chunk->size) return; // an empty/dropped frame
+  if (!chunk || chunk->stride <= 0 || !chunk->size) return;
   if (data->maxsize > MAX_BUFFER_BYTES || chunk->offset > data->maxsize ||
       chunk->size > data->maxsize - chunk->offset) {
     failure(self, "pipewire_buffer_invalid");
@@ -151,18 +160,37 @@ static void consume(struct layerc_pw_capture *self, const struct spa_buffer *buf
   if (mapping != MAP_FAILED) munmap(mapping, length);
 }
 
+// A dropped frame or a cursor update: the picture before it still stands.
+static bool without_picture(const struct spa_buffer *buffer) {
+  if (!buffer || buffer->n_datas != 1) return false; // consume() reports it
+  const struct spa_data *data = &buffer->datas[0];
+  if (data->type != SPA_DATA_MemPtr && data->type != SPA_DATA_MemFd) return false;
+  const struct spa_chunk *chunk = data->chunk;
+  return !chunk || chunk->stride <= 0 || !chunk->size || (chunk->flags & SPA_CHUNK_FLAG_CORRUPTED);
+}
+
 static void process(void *data) {
   struct layerc_pw_capture *self = data;
-  // Keep only the newest complete buffer, bounding dispatch and ownership.
-  struct pw_buffer *latest = NULL, *next;
+  // Keep only the newest picture, bounding dispatch and ownership. It stays
+  // here afterwards: a source sends nothing more while its picture is still.
+  struct pw_buffer *next;
   unsigned count = 0;
+  bool renewed = false;
   while (count++ < 64 && (next = pw_stream_dequeue_buffer(self->stream))) {
-    if (latest) pw_stream_queue_buffer(self->stream, latest);
-    latest = next;
+    if (without_picture(next->buffer)) {
+      pw_stream_queue_buffer(self->stream, next);
+      continue;
+    }
+    release_held(self);
+    self->held = next;
+    renewed = true;
   }
-  if (!latest) return;
-  consume(self, latest->buffer);
-  pw_stream_queue_buffer(self->stream, latest);
+  if (renewed) consume(self, self->held->buffer);
+}
+
+static void buffer_removed(void *data, struct pw_buffer *buffer) {
+  struct layerc_pw_capture *self = data;
+  if (self->held == buffer) self->held = NULL;
 }
 
 struct layerc_pw_capture *layerc_pw_capture_new(int fd, uint32_t node, void *userdata,
@@ -214,7 +242,7 @@ struct layerc_pw_capture *layerc_pw_capture_new(int fd, uint32_t node, void *use
   if (!self->stream) goto failed;
   static const struct pw_stream_events events = {
       PW_VERSION_STREAM_EVENTS, .state_changed = state_changed, .param_changed = param_changed,
-      .process = process};
+      .remove_buffer = buffer_removed, .process = process};
   pw_stream_add_listener(self->stream, &self->stream_listener, &events, self);
   self->stream_hooked = true;
 
@@ -264,6 +292,12 @@ void layerc_pw_capture_destroy(struct layerc_pw_capture *self) {
 
 int layerc_pw_capture_fd(struct layerc_pw_capture *self) {
   return self ? pw_loop_get_fd(self->loop) : -1;
+}
+void layerc_pw_capture_repeat(struct layerc_pw_capture *self) {
+  if (self && self->held) consume(self, self->held->buffer);
+}
+int layerc_pw_capture_streaming(const struct layerc_pw_capture *self) {
+  return self && self->streaming;
 }
 int layerc_pw_capture_iterate(struct layerc_pw_capture *self) {
   if (!self) return 0;

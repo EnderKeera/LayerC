@@ -17,13 +17,18 @@ namespace layerc::platform {
 evdev_button_to_mouse_code(std::uint16_t button) noexcept;
 
 // Windows poll_controllers publishes XInput wButtons bit index + 1, then
-// left/right triggers as 17/18. Linux maps positions, not printed ABXY labels:
+// left/right triggers as 17/18. Positions count, not printed ABXY labels:
 // SOUTH(A)=13, EAST(B)=14, WEST(X)=15, NORTH(Y)=16, TL=9, TR=10,
 // TL2=17, TR2=18, SELECT(Back)=6, START=5, THUMBL=7, THUMBR=8,
 // DPAD_UP=1, DOWN=2, LEFT=3, RIGHT=4. MODE(Guide)=11 is the reserved
 // XInput bit 10; like Windows' bit loop it can be emitted, but current profile
 // validation rejects 11/12. Unknown buttons have no mapping.
+//
+// The kernel names BTN_NORTH and BTN_WEST after positions, and its Sony and
+// Nintendo drivers report them so. xpad and the other drivers report the button
+// printed X as BTN_X, which is BTN_NORTH, although X is on the left of a pad
+// they serve. The USB vendor tells them apart; 0 (unknown) keeps the names.
 [[nodiscard]] std::optional<std::uint16_t>
-evdev_button_to_controller_code(std::uint16_t button) noexcept;
+evdev_button_to_controller_code(std::uint16_t button, std::uint16_t vendor = 0) noexcept;
 
 } // namespace layerc::platform

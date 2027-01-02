@@ -288,7 +288,8 @@ AttemptOutcome AutomationRuntime::Impl::commit_batch(EvaluationStage &stage,
                              {"$runtime", "transaction validation rejected an action"}};
     stage.result.effects.push_back(effect);
   }
-  std::ranges::sort(stage.result.effects, runtime_effect_precedes);
+  // Effects apply in the order their rules list them, never in key order.
+  std::ranges::stable_sort(stage.result.effects, runtime_effect_precedes);
   AutomationRuntimeSnapshot committed_state = stage.root_snapshot;
   for (const auto &effect : stage.result.effects) {
     if (auto exhausted = stage.budget.check()) return *exhausted;

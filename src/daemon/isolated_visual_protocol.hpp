@@ -18,6 +18,8 @@ inline constexpr std::uint32_t isolated_visual_protocol_version = 3;
 inline constexpr std::size_t isolated_visual_max_message_bytes = 1024U * 1024U;
 inline constexpr std::uint32_t isolated_visual_heartbeat_ms = 1'000;
 inline constexpr std::uint32_t isolated_visual_watchdog_ms = 2'000;
+// A helper that ran this long has recovered from an earlier fault.
+inline constexpr std::uint32_t isolated_visual_stable_ms = 60'000;
 static_assert(isolated_visual_heartbeat_ms < isolated_visual_watchdog_ms);
 
 // The isolated Windows helper is WGC / Desktop Duplication only. X11 backends

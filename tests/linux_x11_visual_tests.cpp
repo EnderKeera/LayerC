@@ -542,6 +542,7 @@ int run_linux_x11_visual_tests() {
           : inner(std::move(session)), frames(seen) {}
       bool start() override { return inner->start(); }
       void stop() noexcept override { inner->stop(); }
+      bool failed() const noexcept override { return inner->failed(); }
       void set_quality(layerc::core::CaptureQuality quality) noexcept override {
         inner->set_quality(quality);
       }

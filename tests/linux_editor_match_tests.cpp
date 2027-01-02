@@ -646,6 +646,12 @@ void attachment_ends(const std::string &name, const bool daemon_running,
   expect(Access::attach_tick(app) && chooser->detach->active() &&
              text(Access::status(app)->value()) == claim,
          name + ": an answer that cannot be read ends nothing");
+  status = {};
+  status.unanswered = true;
+  status.error = "the daemon did not return a control response";
+  expect(Access::attach_tick(app) && chooser->detach->active() &&
+             text(Access::status(app)->value()) == claim,
+         name + ": a busy LayerD ends nothing");
   status = listed;
 
   end(app, *tasks, status);

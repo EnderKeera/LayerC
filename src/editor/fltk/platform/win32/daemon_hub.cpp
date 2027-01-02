@@ -210,7 +210,12 @@ void fail_worker_locked(DaemonHub::State &state, std::string reason) {
 
 void expire_locked(DaemonHub::State &state, Request &request) {
   const bool sent = request.request_sent.load();
-  if (!sent) {
+  if (!sent && request.is<Request::Status>()) {
+    DaemonStatus status;
+    status.unanswered = true;
+    status.error = "LayerD did not authenticate the live pipe before the deadline.";
+    complete_locked(request, std::move(status));
+  } else if (!sent) {
     fail_locked(state, request, "LayerD did not authenticate the live pipe before the deadline.");
   } else if (request.is<Request::Status>()) {
     fail_locked(state, request, "LayerD did not answer the status request before the deadline.",

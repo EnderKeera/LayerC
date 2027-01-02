@@ -241,7 +241,7 @@ bool EditorApp::show_daemon_state(DaemonStatus state) {
   daemon_text_ = state.summary();
   daemon_kind_ = state.kind();
   daemon_state_ = state.short_state();
-  visual_text_ = std::move(state.visual_recognition);
+  if (!state.unanswered) visual_text_ = std::move(state.visual_recognition);
   capability_text_.clear();
   for (const auto &capability : state.capabilities) {
     capability_text_ += "\n" + capability.name + ": " +
@@ -249,8 +249,10 @@ bool EditorApp::show_daemon_state(DaemonStatus state) {
     if (!capability.reasons.empty()) capability_text_ += " (" + capability.reasons + ")";
   }
   update_daemon_status();
-  // Without a LayerD that answers, nothing is attached that Detach could end.
-  if (!state.running) state.attachments.emplace();
+  // Without LayerD nothing is attached that Detach could end. A busy LayerD
+  // keeps its attachments, and is asked less often because asking waits for it.
+  if (!state.running && !state.unanswered) state.attachments.emplace();
+  attach_interval_ = state.unanswered ? std::chrono::seconds{30} : std::chrono::seconds{2};
   set_attachments(state.running, std::move(state.attachments));
   return state.running;
 }

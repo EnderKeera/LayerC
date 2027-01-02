@@ -267,7 +267,7 @@ sample_hid_control(const HidRawDevice &device, const layerc::core::HidControlBin
   layerc::core::HidControlSample sample;
   if (device.raw_type == RIM_TYPEKEYBOARD) {
     if (binding.activation != layerc::core::HidActivationMode::button ||
-        binding.usage_page != 0x07U)
+        binding.usage_page != 0x07U || (input.data.keyboard.Flags & RI_KEY_E1) != 0)
       return std::nullopt;
     std::uint16_t code = input.data.keyboard.MakeCode;
     if ((input.data.keyboard.Flags & RI_KEY_E0) != 0)

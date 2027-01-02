@@ -37,6 +37,7 @@ private:
   static void on_frame(void *userdata, const layerc_pw_frame *frame) noexcept;
   void accept_frame(const layerc_pw_frame &frame);
   void release_native() noexcept;
+  void forget_frame() noexcept;
 
   EventLoop *loop_;
   core::WindowId window_;
@@ -46,6 +47,7 @@ private:
   LogicalRect window_geometry_{};
   std::optional<LogicalRect> monitor_geometry_;
   bool monitor_{}, fatal_{};
+  bool pending_{}; // the stream's newest picture is not in frame_ yet
   std::uint8_t sample_rate_{20};
   core::TimePoint next_frame_{};
   std::string reason_;

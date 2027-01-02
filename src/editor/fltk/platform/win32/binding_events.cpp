@@ -29,6 +29,9 @@ FocusedKeyResult physical_key(const WPARAM key, const LPARAM data) noexcept {
   const auto bits = static_cast<std::uintptr_t>(data);
   const auto scan = (bits >> 16U) & 0xffU;
   if (scan == 0) return {Kind::key, std::nullopt};
+  // Window messages mark Num Lock as extended; Raw Input, which LayerD reads,
+  // reports the plain code.
+  if (key == VK_NUMLOCK) return {Kind::key, core::InputToken{core::InputDevice::keyboard, 0x45, 0}};
   const auto prefix = (bits & (std::uintptr_t{1} << 24U)) ? 0xe000U : 0U;
   return {Kind::key, core::InputToken{core::InputDevice::keyboard,
                                       static_cast<std::uint16_t>(prefix | scan), 0}};
@@ -205,14 +208,18 @@ bool FocusedBindingEvents::mouse_input_inside(const int x, const int y, const in
 }
 
 std::optional<core::InputToken> FocusedBindingEvents::mouse_button_token() const {
-  // FLTK numbers middle before right; LayerD numbers right before middle.
+  // FLTK numbers middle before right; LayerD numbers right before middle. LayerD
+  // also sees the physical buttons, before Windows swaps them for left-handers.
+  const bool swapped = GetSystemMetrics(SM_SWAPBUTTON) != 0;
   switch (Fl::event_button()) {
   case 1:
-    return core::InputToken{core::InputDevice::mouse, 1, 0};
+    return core::InputToken{core::InputDevice::mouse, static_cast<std::uint16_t>(swapped ? 2 : 1),
+                            0};
   case 2:
     return core::InputToken{core::InputDevice::mouse, 3, 0};
   case 3:
-    return core::InputToken{core::InputDevice::mouse, 2, 0};
+    return core::InputToken{core::InputDevice::mouse, static_cast<std::uint16_t>(swapped ? 1 : 2),
+                            0};
   case 4:
     return core::InputToken{core::InputDevice::mouse, 4, 0};
   case 5:

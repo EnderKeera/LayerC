@@ -846,6 +846,12 @@ void linux_editor_number_field_value() {
           return sd_bus_message_append(call, "ssv", value_interface, "CurrentValue", "d", value);
         });
   };
+  field->value("90000");
+  Fl::check();
+  expect(property("CurrentValue") <= 86400.0,
+         "a typed Duration above the maximum is never published as the value");
+  field->value("1.234");
+  Fl::check();
   const auto duration = [&] { return app.session.document().profile().cooldowns.front().duration; };
   if (expect(!set(2.751).failed, "an AT-SPI client can set Duration")) {
     expect(harness.spin_until([&] { return duration() == 2751ms; }, ms(2500)) &&

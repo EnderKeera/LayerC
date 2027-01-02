@@ -1,4 +1,5 @@
 #include "diagnostic_text.hpp"
+#include "layerc/core/hid.hpp"
 #include "profile_document.hpp"
 #include "profile_edit.hpp"
 #include "test_support.hpp"
@@ -219,6 +220,69 @@ void accepted_removal_case() {
            "one redo must restore the complete accepted removal");
     expect_valid(document);
   }
+}
+
+// Removing a HID binding renumbers the controls behind it. Rules name a control
+// by that number, so they have to move along.
+void rules_follow_renumbered_hid_controls() {
+  auto document = fixture();
+  auto profile = document.profile();
+  const auto control = [](std::string id, const std::uint16_t usage) {
+    return HidControlBinding{.id = std::move(id),
+                             .device = {.vendor_id = 1,
+                                        .product_id = 2,
+                                        .usage_page = 1,
+                                        .descriptor_hash = std::string(64, 'a')},
+                             .usage_page = 9,
+                             .usage = usage};
+  };
+  profile.hid_bindings = {control("a", 1), control("b", 2), control("c", 3)};
+  const auto bind = [&](const std::uint16_t number) {
+    profile.bindings.push_back(
+        {.cooldown_id = "other", .chord = InputChord{{{InputDevice::generic_hid, number, 0}}}});
+  };
+  bind(1);
+  bind(2);
+  const auto pressed = [](std::string id, std::string source) {
+    return AutomationRule{
+        .id = std::move(id),
+        .event = AutomationEventKind::input_pressed,
+        .source_filter = std::move(source),
+        .actions = {{.kind = AutomationActionKind::trigger_cooldown, .target = "ability"}}};
+  };
+  AutomationProfile automation;
+  automation.profile_id = profile.id;
+  automation.automations.push_back(
+      {.id = "pads", .name = "Pads", .rules = {pressed("b", "hid:2"), pressed("c", "hid:3")}});
+  document.start_draft(profile, DraftOrigin::fresh, document.visual(), automation);
+  expect_valid(document);
+
+  const auto outcome = document.edit_profile(
+      [](GameProfile &candidate) {
+        std::erase_if(candidate.bindings, [](const InputBinding &binding) {
+          return binding.chord.tokens.front() == InputToken{InputDevice::generic_hid, 1, 0};
+        });
+        compact_hid_bindings(candidate);
+      },
+      DocumentChangeKind::immediate);
+  const auto controls = [&] {
+    std::vector<std::string> ids;
+    for (const auto &entry : document.profile().hid_bindings) ids.push_back(entry.id);
+    return ids;
+  };
+  const auto source = [&](const std::size_t rule) {
+    return document.automation()->automations.front().rules[rule].source_filter;
+  };
+  expect(outcome.accepted() && controls() == std::vector<std::string>{"b", "c"} &&
+             source(0) == "hid:1" && source(1) == "hid:2",
+         "rules keep their controls, and one that only a rule uses stays in the profile");
+  expect_valid(document);
+  expect(!document.remove_cooldown("other") && controls() == std::vector<std::string>{"b", "c"} &&
+             source(0) == "hid:1" && source(1) == "hid:2",
+         "removing the cooldown with the last HID binding keeps them as well");
+  expect(document.undo() && document.undo() && document.automation() == automation &&
+             document.profile() == profile,
+         "each edit and its renumbering are one undo step");
 }
 
 void invalid_bundle_cases() {
@@ -699,6 +763,7 @@ void editor_cooldown_removal_contracts() {
   automation_source_cases();
   accepted_removal_case();
   invalid_bundle_cases();
+  rules_follow_renumbered_hid_controls();
   commit_bundle_cases();
   automation_candidate_contracts();
   automation_repair_contracts();

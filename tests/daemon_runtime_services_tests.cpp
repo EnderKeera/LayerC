@@ -177,6 +177,8 @@ LAYERC_TEST_MAIN(
     LAYERC_TEST_CASE(layerc::test::daemon_owner::refused_timers_fall_back_to_the_daemon_loop),
     LAYERC_TEST_CASE(layerc::test::daemon_owner::open_menu_keeps_maintenance_running),
     LAYERC_TEST_CASE(layerc::test::daemon_owner::retired_profiles_take_their_state_along),
+    LAYERC_TEST_CASE(layerc::test::daemon_owner::several_profiles_retire_in_one_reload),
+    LAYERC_TEST_CASE(layerc::test::daemon_owner::wheel_input_counts_whole_notches),
     LAYERC_TEST_CASE(layerc::test::daemon_owner::recreated_profiles_start_over),
     LAYERC_TEST_CASE(layerc::test::daemon_owner::attach_overrides_matching_and_the_store),
     LAYERC_TEST_CASE(layerc::test::daemon_owner::attachment_lifetime_follows_its_window),

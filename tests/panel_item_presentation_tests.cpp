@@ -6,6 +6,7 @@
 #include "test_support.hpp"
 
 #include "layerc/core/automation.hpp"
+#include "layerc/core/companion_snapshot.hpp"
 #include "layerc/core/cooldown_engine.hpp"
 #include "layerc/core/panel_presentation.hpp"
 
@@ -450,6 +451,41 @@ void test_panel_item_presentation_values() {
   expect(shown.items.front().unavailable &&
              shown.items.front().unavailable_reason == ItemUnavailableReason::missing_source,
          "a retained timer item whose declaration was removed is unavailable");
+}
+
+// A profile may hold longer names and more panels than one snapshot carries.
+void test_companion_snapshot_bounds() {
+  std::vector<Panel> panels(max_companion_available_panels + 6);
+  for (std::size_t index = 0; index < panels.size(); ++index) {
+    panels[index].id = "panel-" + std::to_string(index);
+    panels[index].name = "Panel " + std::to_string(index);
+  }
+  CooldownDefinition dash{.id = "dash", .name = {}, .duration = 5s};
+  dash.name.assign(max_companion_text_bytes - 1, 'x');
+  dash.name += "\u00e9 and more"; // the bound falls inside this character
+  panels.back().name = dash.name;
+  panels.back().cooldown_ids = {dash.id};
+  CompanionProfile companion;
+  companion.profile_id = "game";
+  companion.slots = {{.slot_index = 0, .panel_id = panels.back().id}};
+  const std::vector definitions{dash};
+  CooldownEngine engine{definitions};
+  const auto now = TimePoint{} + 1h;
+  const auto states = engine.snapshot(now);
+
+  const auto json =
+      build_companion_snapshot("game", "session", panels, definitions, states, companion, now);
+  const auto parsed = parse_companion_snapshot_json(json);
+  const auto *snapshot = std::get_if<CompanionSessionSnapshot>(&parsed);
+  if (!expect(snapshot != nullptr, "long names and a late panel still give a snapshot")) return;
+  const auto shortened = dash.name.substr(0, max_companion_text_bytes - 1);
+  expect(snapshot->available_panels.size() == max_companion_available_panels &&
+             snapshot->available_panels.back().panel_id == panels.back().id &&
+             snapshot->available_panels.back().name == shortened,
+         "a slot's panel stays in the catalog beyond its first entries");
+  expect(snapshot->panels.size() == 1 && snapshot->panels.front().items.size() == 1 &&
+             snapshot->panels.front().items.front().name == shortened,
+         "a long name is cut between characters");
 }
 
 } // namespace layerc::test

@@ -35,6 +35,9 @@ struct DaemonStatus {
   // A successful inspection proved the control socket absent, not merely
   // inaccessible. Otherwise a failed query is unavailable, not "not running".
   bool socket_missing{};
+  // LayerD was there but did not answer in time: it is busy, and what it had
+  // reported before still stands.
+  bool unanswered{};
   // Why the status is unavailable, or a payload problem while running.
   std::string error;
   std::string version;

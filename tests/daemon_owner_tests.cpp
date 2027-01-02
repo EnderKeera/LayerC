@@ -34,6 +34,16 @@ void input_owner_dispatches_without_a_daemon_app() {
          "release does not synthesize a second trigger or erase the last match");
 }
 
+void wheel_input_counts_whole_notches() {
+  WheelNotches wheel;
+  expect(wheel.feed(WHEEL_DELTA) == 1 && wheel.feed(-3 * WHEEL_DELTA) == -3,
+         "an ordinary wheel reports whole notches");
+  expect(wheel.feed(40) == 0 && wheel.feed(40) == 0 && wheel.feed(50) == 1 && wheel.feed(110) == 1,
+         "a high-resolution wheel adds its parts up and keeps the rest");
+  expect(wheel.feed(100) == 0 && wheel.feed(-100) == 0 && wheel.feed(-20) == -1,
+         "turning back starts a new notch");
+}
+
 void dormant_owners_do_not_recreate_resources() {
   OwnerFixture fixture;
   expect(fixture.captures.reconcile({}).status == ServiceReconcileStatus::ok &&

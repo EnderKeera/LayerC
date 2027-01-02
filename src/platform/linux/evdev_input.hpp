@@ -35,6 +35,7 @@ struct EvdevDeviceBits {
   std::bitset<REL_CNT> relative_axes;
   std::bitset<ABS_CNT> absolute_axes;
   std::string name;
+  std::uint16_t vendor{}; // USB vendor, 0 when unknown
 };
 class EvdevDeviceBackend {
 public:
